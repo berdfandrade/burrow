@@ -10,7 +10,7 @@ pub fn new(sel: &gtk::MultiSelection, win: &WeakWin) -> (gtk::ScrolledWindow, gt
         Some(sel.clone()),
         Some(tile_factory(Mode::Grid, win.clone())),
     );
-    grid.set_max_columns(64);
+    grid.set_max_columns(16);
     grid.set_enable_rubberband(true);
     grid.add_css_class("icon-grid");
     let w = win.clone();
@@ -24,8 +24,34 @@ pub fn new(sel: &gtk::MultiSelection, win: &WeakWin) -> (gtk::ScrolledWindow, gt
         .child(&grid)
         .vexpand(true)
         .build();
+    // O GTK 4.14 mantém `max_columns × 32` widgets vivos na grade: com 64
+    // eram 2.049 (escondidos), e a acessibilidade (AT-SPI) percorria todos a
+    // cada mudança — 10 mil arquivos levavam 3,5 s para listar. O limite
+    // acompanha a largura real, então nunca corta colunas que caberiam.
+    let g = grid.downgrade();
+    scroller.hadjustment().connect_page_size_notify(move |_| {
+        if let Some(g) = g.upgrade() {
+            fit_columns(&g);
+        }
+    });
+    fit_columns(&grid);
     attach_background(&grid, sel, win);
     (scroller, grid)
+}
+
+/// Ajusta `max_columns` ao que cabe na largura atual (chamar ao mudar o zoom).
+pub fn fit_columns(grid: &gtk::GridView) {
+    let width = grid
+        .parent()
+        .and_downcast::<gtk::ScrolledWindow>()
+        .map(|s| s.hadjustment().page_size())
+        .filter(|w| *w > 0.0)
+        .unwrap_or(1920.0) as f32;
+    let cols = (width / crate::widgets::file_tile::grid_cell_width().max(1.0)).floor() as u32;
+    let cols = cols.clamp(1, 64);
+    if grid.max_columns() != cols {
+        grid.set_max_columns(cols);
+    }
 }
 
 /// Clique no vazio limpa a seleção; soltar arquivos no vazio = pasta atual;

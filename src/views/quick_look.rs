@@ -10,15 +10,16 @@ use crate::widgets::Canvas;
 use gtk::{gdk, gdk_pixbuf::Pixbuf, gio, glib, graphene, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
-const MAX_TEXT: usize = 512 * 1024;
+const MAX_TEXT: usize = 256 * 1024;
 
 struct Inner {
     card: gtk::Box,
     title: gtk::Label,
     open_btn: gtk::Button,
     stack: gtk::Stack,
-    text: gtk::Label,
+    text: gtk::TextView,
     picture: gtk::Picture,
     other: Canvas,
     footer: gtk::Label,
@@ -73,14 +74,14 @@ impl QuickLook {
         head.append(&open_btn);
         card.append(&head);
 
-        let text = gtk::Label::builder()
-            .wrap(true)
-            .xalign(0.0)
-            .yalign(0.0)
-            .selectable(true)
-            .valign(gtk::Align::Start)
+        // TextView, não Label: o Label mede e quebra o texto inteiro de uma
+        // vez (um arquivo de 200 mil linhas travava a janela); o TextView
+        // valida o layout aos poucos, só o que está na tela.
+        let text = gtk::TextView::builder()
+            .editable(false)
+            .cursor_visible(false)
+            .wrap_mode(gtk::WrapMode::WordChar)
             .build();
-        text.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         text.add_css_class("ql-text");
         let text_scroll = gtk::ScrolledWindow::builder()
             .child(&text)
@@ -90,11 +91,18 @@ impl QuickLook {
         let picture = gtk::Picture::new();
         picture.set_content_fit(gtk::ContentFit::Contain);
         picture.add_css_class("ql-picture");
+        // Sem isto o tamanho natural da imagem (até 1600 px) esticava o
+        // painel até cobrir a janela; o ScrolledWindow não o repassa.
+        let picture_box = gtk::ScrolledWindow::builder()
+            .child(&picture)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .build();
         let other = Canvas::new(0, 0);
         let stack = gtk::Stack::new();
         stack.set_vexpand(true);
         stack.add_named(&text_scroll, Some("text"));
-        stack.add_named(&picture, Some("image"));
+        stack.add_named(&picture_box, Some("image"));
         stack.add_named(&other, Some("other"));
         card.append(&stack);
 
@@ -233,7 +241,7 @@ impl QuickLook {
             if !this.inner.open.get() {
                 this.root.set_visible(false);
                 this.inner.picture.set_paintable(None::<&gdk::Paintable>);
-                this.inner.text.set_text("");
+                this.inner.text.buffer().set_text("");
             }
         });
     }
@@ -261,6 +269,7 @@ impl QuickLook {
         i.item.replace(Some(item.clone()));
         let gen = i.gen.get().wrapping_add(1);
         i.gen.set(gen);
+        LATEST.store(gen, Ordering::Relaxed);
         i.title.set_text(&item.name());
         let ct = item.content_type();
         let kind = item.kind();
@@ -272,6 +281,27 @@ impl QuickLook {
         i.footer.set_text(&format!(
             "{kind}{size} · ← → para navegar, espaço para fechar"
         ));
+        // Tipo genérico (arquivo sem extensão): examina o conteúdo antes.
+        if item.type_is_generic() {
+            // Painel em branco (sem piscar "sem prévia") até a resposta.
+            i.text.buffer().set_text("");
+            i.stack.set_visible_child_name("text");
+            i.open_btn.set_label("Abrir");
+            let (this, item) = (self.clone(), item.clone());
+            glib::spawn_future_local(async move {
+                let ct = item.resolve_type().await;
+                if this.inner.gen.get() == gen {
+                    this.show(&item, ct, gen);
+                }
+            });
+            return;
+        }
+        self.show(item, ct, gen);
+    }
+
+    /// Mostra o conteúdo de `item` conforme o tipo `ct`.
+    fn show(&self, item: &FileItem, ct: String, gen: u32) {
+        let i = &self.inner;
         let app = gio::AppInfo::default_for_type(&ct, false);
         i.open_btn.set_label(&match &app {
             Some(a) => format!("Abrir com {}", a.name()),
@@ -291,7 +321,7 @@ impl QuickLook {
         let this = self.clone();
         let weak = item.downgrade();
         if is_text {
-            i.text.set_text("");
+            i.text.buffer().set_text("");
             i.stack.set_visible_child_name("text");
             glib::spawn_future_local(async move {
                 let Some(text) = read_text(&file).await else {
@@ -300,24 +330,33 @@ impl QuickLook {
                 if this.inner.gen.get() != gen || weak.upgrade().is_none() {
                     return;
                 }
+                let view = &this.inner.text;
+                let buf = view.buffer();
+                buf.set_text("");
+                let (mx, my) = if is_md { (40, 28) } else { (24, 20) };
+                view.set_left_margin(mx);
+                view.set_right_margin(mx);
+                view.set_top_margin(my);
+                view.set_bottom_margin(my);
                 if is_md {
-                    this.inner.text.remove_css_class("mono");
+                    view.remove_css_class("mono");
                     let m = markdown_to_markup(&text, theme::palette().dark);
                     if gtk::pango::parse_markup(&m, '\0').is_ok() {
-                        this.inner.text.set_markup(&m);
+                        buf.insert_markup(&mut buf.start_iter(), &m);
                     } else {
-                        this.inner.text.set_text(&text);
+                        buf.set_text(&text);
                     }
                 } else {
-                    this.inner.text.add_css_class("mono");
-                    this.inner.text.set_text(&text);
+                    view.add_css_class("mono");
+                    buf.set_text(&text);
                 }
+                buf.place_cursor(&buf.start_iter());
             });
         } else if is_image {
             i.picture.set_paintable(item.thumb().as_ref());
             i.stack.set_visible_child_name("image");
             glib::spawn_future_local(async move {
-                let tex = load_texture(&file, 1600).await;
+                let tex = decode(&file, 1600, Some(gen)).await;
                 if this.inner.gen.get() == gen {
                     if let Some(t) = tex {
                         this.inner.picture.set_paintable(Some(&t));
@@ -374,17 +413,29 @@ async fn read_text(file: &gio::File) -> Option<String> {
         .read_bytes_future(MAX_TEXT, glib::Priority::DEFAULT)
         .await
         .ok()?;
-    let mut s = String::from_utf8_lossy(&bytes).into_owned();
+    // Corta num limite de caractere e troca NUL (o GtkTextBuffer recusa).
+    let mut s = String::from_utf8_lossy(&bytes).replace('\0', "\u{fffd}");
     if bytes.len() == MAX_TEXT {
         s.push_str("\n…");
     }
     Some(s)
 }
 
+/// Geração da prévia mais recente, lida pelas threads de decodificação:
+/// segurando a seta, as imagens que já ficaram para trás nem são abertas.
+static LATEST: AtomicU32 = AtomicU32::new(0);
+
 /// Carrega uma imagem em background, reduzida para caber em `max` px.
 pub async fn load_texture(file: &gio::File, max: i32) -> Option<gdk::Texture> {
+    decode(file, max, None).await
+}
+
+async fn decode(file: &gio::File, max: i32, gen: Option<u32>) -> Option<gdk::Texture> {
     let path = file.path()?;
     let px = gio::spawn_blocking(move || {
+        if gen.is_some_and(|g| g != LATEST.load(Ordering::Relaxed)) {
+            return None;
+        }
         let (_, w, h) = Pixbuf::file_info(&path)?;
         let pb = if w <= max && h <= max {
             Pixbuf::from_file(&path).ok()
@@ -401,37 +452,45 @@ pub async fn load_texture(file: &gio::File, max: i32) -> Option<gdk::Texture> {
 
 fn inline(s: &str) -> String {
     // `s` já está escapado; só trata `código`, **negrito** e *itálico*.
-    let mut out = String::with_capacity(s.len() + 16);
-    let mut code = false;
-    let mut bold = false;
-    let mut ital = false;
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '`' => {
-                out.push_str(if code { "</tt>" } else { "<tt>" });
-                code = !code;
+    // As tags ficam sempre bem aninhadas (`**a *b** c*` não invalida o
+    // documento): fechar uma tag fecha e reabre as que estão por dentro.
+    fn toggle(out: &mut String, open: &mut Vec<&'static str>, tag: &'static str) {
+        if let Some(pos) = open.iter().position(|t| *t == tag) {
+            for t in open[pos..].iter().rev() {
+                out.push_str(&format!("</{t}>"));
             }
-            '*' if !code && chars.peek() == Some(&'*') => {
-                chars.next();
-                out.push_str(if bold { "</b>" } else { "<b>" });
-                bold = !bold;
+            open.remove(pos);
+            for t in &open[pos..] {
+                out.push_str(&format!("<{t}>"));
             }
-            '*' if !code => {
-                out.push_str(if ital { "</i>" } else { "<i>" });
-                ital = !ital;
-            }
-            c => out.push(c),
+        } else {
+            out.push_str(&format!("<{tag}>"));
+            open.push(tag);
         }
     }
-    if ital {
-        out.push_str("</i>");
+    // `a * b` (asterisco solto entre espaços) não é ênfase.
+    fn lone_star(prev: char, next: Option<&char>) -> bool {
+        prev.is_whitespace() && next.is_none_or(|n| n.is_whitespace())
     }
-    if bold {
-        out.push_str("</b>");
+    let mut out = String::with_capacity(s.len() + 16);
+    let mut open: Vec<&'static str> = Vec::new();
+    let mut prev = ' ';
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        let code = open.contains(&"tt");
+        match c {
+            '`' => toggle(&mut out, &mut open, "tt"),
+            '*' if !code && chars.peek() == Some(&'*') => {
+                chars.next();
+                toggle(&mut out, &mut open, "b");
+            }
+            '*' if !code && !lone_star(prev, chars.peek()) => toggle(&mut out, &mut open, "i"),
+            c => out.push(c),
+        }
+        prev = c;
     }
-    if code {
-        out.push_str("</tt>");
+    for t in open.iter().rev() {
+        out.push_str(&format!("</{t}>"));
     }
     out
 }
@@ -536,8 +595,9 @@ mod tests {
 
     #[test]
     fn markdown_is_valid_markup() {
-        let md = "# Título\n\nTexto com **negrito**, *itálico* e `código` <tag> & mais.\n\n- item\n```\nlet a = 1 < 2;\n```";
+        let md = "# Título\n\nTexto com **negrito**, *itálico* e `código` <tag> & mais.\n\n- item\n```\nlet a = 1 < 2;\n```\n\n**a *b** c* e `x **y` z** e 2 * 3";
         let m = markdown_to_markup(md, false);
         assert!(gtk::pango::parse_markup(&m, '\0').is_ok(), "{m}");
+        assert!(m.contains("<b>a <i>b</i></b><i> c</i>"), "{m}");
     }
 }

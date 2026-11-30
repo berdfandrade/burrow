@@ -60,6 +60,11 @@ thread_local! {
     static ZOOM: Cell<f32> = const { Cell::new(1.0) };
 }
 
+/// Largura de uma célula da grade no zoom atual.
+pub fn grid_cell_width() -> f32 {
+    geo().w
+}
+
 pub fn zoom() -> f32 {
     ZOOM.with(Cell::get)
 }
@@ -95,6 +100,19 @@ pub fn set_zoom(z: f32) -> bool {
         }
     });
     true
+}
+
+/// Fonte ou tamanho do texto mudou: refaz os layouts cacheados.
+pub fn text_changed() {
+    for t in LIVE.with(|l| {
+        l.borrow()
+            .iter()
+            .filter_map(|w| w.upgrade())
+            .collect::<Vec<_>>()
+    }) {
+        t.imp().layout.replace(None);
+        t.queue_resize();
+    }
 }
 
 /// Liga a cascata de entrada para os próximos binds (ao abrir uma pasta).
@@ -292,6 +310,12 @@ impl FileTile {
 
         if self.mode() == Mode::Grid {
             thumbnails::request(item, self.thumb_size());
+        }
+        if item.type_is_generic() {
+            let item = item.clone();
+            glib::spawn_future_local(async move {
+                item.resolve_type().await;
+            });
         }
 
         match item.take_birth() {

@@ -78,7 +78,8 @@ pub struct Inner {
     list: gtk::ColumnView,
     columns: ColumnBrowser,
     empty: EmptyState,
-    quick: QuickLook,
+    /// Criada no primeiro uso (economiza ~10 ms na partida).
+    quick: std::cell::OnceCell<QuickLook>,
     fx: FxLayer,
     progress: LiquidProgress,
     path_bar: PathBar,
@@ -481,6 +482,8 @@ impl Win {
         let w = self.weak();
         theme::connect_changed(move || {
             if let Some(win) = w.upgrade() {
+                // A fonte pode ter mudado: os textos cacheados são refeitos.
+                file_tile::text_changed();
                 win.redraw_all();
             }
         });
@@ -633,6 +636,66 @@ impl Win {
         });
         group.add_action(&open_themes);
 
+        // Fonte: "" = do sistema; o diálogo do GTK escolhe a família.
+        let font = gio::SimpleAction::new_stateful(
+            "font",
+            Some(glib::VariantTy::STRING),
+            &config::get().font.to_variant(),
+        );
+        let w = self.weak();
+        font.connect_activate(move |a, p| {
+            let (Some(win), Some(f)) = (w.upgrade(), p.and_then(|p| p.get::<String>())) else {
+                return;
+            };
+            win.set_font(Some(f.as_str()).filter(|f| !f.is_empty()), None);
+            a.set_state(&config::get().font.to_variant());
+        });
+        group.add_action(&font);
+
+        let choose_font = gio::SimpleAction::new("choose-font", None);
+        let w = self.weak();
+        let fa = font.clone();
+        choose_font.connect_activate(move |_, _| {
+            let Some(win) = w.upgrade() else { return };
+            let dialog = gtk::FontDialog::builder().title("Fonte do Burrow").build();
+            let w = win.weak();
+            let fa = fa.clone();
+            glib::spawn_future_local(async move {
+                let parent = w.upgrade().map(|w| w.0.window.clone());
+                let Ok(family) = dialog
+                    .choose_family_future(parent.as_ref(), None::<&gtk::pango::FontFamily>)
+                    .await
+                else {
+                    return; // cancelado
+                };
+                if let Some(win) = w.upgrade() {
+                    win.set_font(Some(family.name().as_str()), None);
+                    fa.set_state(&config::get().font.to_variant());
+                }
+            });
+        });
+        group.add_action(&choose_font);
+
+        let text_scale = gio::SimpleAction::new_stateful(
+            "text-scale",
+            Some(glib::VariantTy::STRING),
+            &scale_id(config::get().text_scale).to_variant(),
+        );
+        let w = self.weak();
+        text_scale.connect_activate(move |a, p| {
+            let (Some(win), Some(k)) = (
+                w.upgrade(),
+                p.and_then(|p| p.get::<String>())
+                    .and_then(|k| k.parse::<f32>().ok()),
+            ) else {
+                return;
+            };
+            let font = config::get().font;
+            win.set_font(Some(font.as_str()).filter(|f| !f.is_empty()), Some(k));
+            a.set_state(&scale_id(k).to_variant());
+        });
+        group.add_action(&text_scale);
+
         let tag = gio::SimpleAction::new("tag", Some(glib::VariantTy::BYTE));
         let w = self.weak();
         tag.connect_activate(move |_, p| {
@@ -700,7 +763,7 @@ impl Win {
             }
         }
 
-        if i.quick.is_open() {
+        if self.quick_open() {
             match key {
                 gdk::Key::space | gdk::Key::Escape => {
                     self.toggle_preview();
@@ -800,6 +863,7 @@ impl Win {
             self.set_view(View::Icons, true);
         }
         if file_tile::set_zoom(z) {
+            icon_view::fit_columns(&self.0.grid);
             let z = file_tile::zoom();
             config::update(|c| c.zoom = z);
             self.flash(&format!("Ícones em {}%", (z * 100.0).round()));
@@ -875,6 +939,29 @@ impl Win {
         };
     }
 
+    /// Troca a fonte (`None` = do sistema) e, se dada, a escala do texto.
+    fn set_font(&self, family: Option<&str>, scale: Option<f32>) {
+        let scale = scale.unwrap_or(config::get().text_scale);
+        theme::set_font(family, scale);
+        // O menu mostra a fonte atual como opção: remonta ao abrir.
+        self.0.more.set_menu_model(None::<&gio::MenuModel>);
+    }
+
+    fn quick(&self) -> &QuickLook {
+        self.0.quick.get_or_init(|| {
+            let q = QuickLook::new();
+            let root = &self.0.root;
+            root.add_overlay(&q.root);
+            // As partículas e voos continuam por cima da prévia.
+            self.0.fx.widget().insert_after(root, Some(&q.root));
+            q
+        })
+    }
+
+    fn quick_open(&self) -> bool {
+        self.0.quick.get().is_some_and(QuickLook::is_open)
+    }
+
     fn redraw_all(&self) {
         for t in live_tiles() {
             t.queue_draw();
@@ -941,8 +1028,8 @@ impl Win {
                 }
             }
         }
-        if i.quick.is_open() {
-            i.quick.close(None);
+        if self.quick_open() {
+            self.quick().close(None);
         }
         i.location.replace(Some(file.clone()));
         let title = display_title(file);
@@ -2014,14 +2101,13 @@ impl Win {
     // ----------------------------------------------------------- prévia
 
     fn toggle_preview(&self) {
-        let i = &self.0;
-        if i.quick.is_open() {
-            let to = i
-                .quick
+        if self.quick_open() {
+            let to = self
+                .quick()
                 .item()
                 .and_then(|it| self.tile_center(&it))
                 .map(|(_, r)| r);
-            i.quick.close(to);
+            self.quick().close(to);
             return;
         }
         let sel = self.selection();
@@ -2029,12 +2115,14 @@ impl Win {
             return;
         };
         let from = self.tile_center(&item).map(|(_, r)| r);
-        i.quick.open(&item, from);
+        self.quick().open(&item, from);
     }
 
     fn preview_step(&self, d: i32) {
         let i = &self.0;
-        let Some(cur) = i.quick.item() else { return };
+        let Some(cur) = self.quick_open().then(|| self.quick().item()).flatten() else {
+            return;
+        };
         let Some(pos) = self.position_of(cur.file()) else {
             return;
         };
@@ -2045,7 +2133,7 @@ impl Win {
         }
         self.select_position(np);
         if let Some(item) = i.sorted.item(np).and_downcast::<FileItem>() {
-            i.quick.set_item(&item);
+            self.quick().set_item(&item);
         }
     }
 }
@@ -2088,7 +2176,45 @@ fn more_menu(with_paste: bool) -> gio::Menu {
     manage.append(Some("Pasta de temas…"), Some("win.open-themes"));
     themes.append_section(None, &manage);
     s2.append_submenu(Some("Tema"), &themes);
+    s2.append_submenu(Some("Fonte"), &font_menu());
     menu.append_section(None, &s2);
+    menu
+}
+
+fn scale_id(k: f32) -> String {
+    format!("{k:.2}")
+}
+
+fn font_menu() -> gio::Menu {
+    let cfg = config::get();
+    let menu = gio::Menu::new();
+    let fam = gio::Menu::new();
+    let item = |label: &str, family: &str| {
+        gio::MenuItem::new(
+            Some(label),
+            Some(&gio::Action::print_detailed_name(
+                "win.font",
+                Some(&family.to_variant()),
+            )),
+        )
+    };
+    fam.append_item(&item("Fonte do sistema", ""));
+    if !cfg.font.is_empty() {
+        fam.append_item(&item(&cfg.font, &cfg.font));
+    }
+    fam.append(Some("Escolher fonte…"), Some("win.choose-font"));
+    menu.append_section(None, &fam);
+    let sizes = gio::Menu::new();
+    for (name, k) in config::TEXT_SCALES {
+        sizes.append(
+            Some(name),
+            Some(&gio::Action::print_detailed_name(
+                "win.text-scale",
+                Some(&scale_id(k).to_variant()),
+            )),
+        );
+    }
+    menu.append_section(Some("Tamanho do texto"), &sizes);
     menu
 }
 
@@ -2286,20 +2412,20 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
     body.append(&sidebar.root);
     body.append(&main);
 
-    let quick = QuickLook::new();
     let fx = FxLayer::new();
     let root = gtk::Overlay::builder().child(&body).build();
     root.add_css_class("root");
     root.set_overflow(gtk::Overflow::Hidden);
-    root.add_overlay(&quick.root);
     root.add_overlay(fx.widget());
     window.set_child(Some(&root));
 
-    more.set_menu_model(Some(&more_menu(false)));
+    // O menu é montado ao abrir (montar o PopoverMenu com os submenus
+    // custava ~30 ms na partida) e desmontado quando o conteúdo muda.
+    more.set_create_popup_func(|b| b.set_menu_model(Some(&more_menu(false))));
     let m = more.downgrade();
     theme::connect_list_changed(move || {
         if let Some(m) = m.upgrade() {
-            m.set_menu_model(Some(&more_menu(false)));
+            m.set_menu_model(None::<&gio::MenuModel>);
         }
     });
 
@@ -2325,7 +2451,7 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
         list,
         columns,
         empty,
-        quick,
+        quick: Default::default(),
         fx,
         progress,
         path_bar,
@@ -2393,10 +2519,18 @@ mod perf {
             }
             DirEvent::Finished => {
                 let dt = glib::monotonic_time() - START.with(Cell::get);
+                let mut kids = 0;
+                let mut c = win.0.grid.first_child();
+                while let Some(w) = c {
+                    kids += 1;
+                    c = w.next_sibling();
+                }
                 eprintln!(
-                    "perf list_done_ms={:.1} items={}",
+                    "perf list_done_ms={:.1} items={} grid_children={} live_tiles={}",
                     dt as f64 / 1000.0,
-                    win.0.dir.store().n_items()
+                    win.0.dir.store().n_items(),
+                    kids,
+                    super::live_tiles().len()
                 );
                 // Mede uma navegação "a quente" (depois da partida).
                 if let Some(nav) = std::env::var_os("BURROW_PERF_NAV") {

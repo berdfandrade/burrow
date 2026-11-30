@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 
 /// Atributos pedidos na listagem — só o necessário para exibir e ordenar.
 pub const ATTRS: &str = "standard::name,standard::display-name,standard::type,standard::size,\
-standard::is-hidden,standard::is-backup,standard::fast-content-type,standard::content-type,\
+standard::is-hidden,standard::is-backup,standard::fast-content-type,\
 standard::target-uri,time::modified,xattr::xdg.tags";
 
 mod imp {
@@ -25,6 +25,8 @@ mod imp {
         pub size: Cell<u64>,
         pub mtime: Cell<i64>,
         pub ctype: RefCell<String>,
+        /// O conteúdo já foi examinado para refinar um tipo genérico.
+        pub sniffed: Cell<bool>,
         pub kind: RefCell<Option<String>>,
         pub tags: RefCell<String>,
         pub tag: Cell<u8>,
@@ -169,6 +171,41 @@ impl FileItem {
     }
     pub fn content_type(&self) -> String {
         self.imp().ctype.borrow().clone()
+    }
+
+    /// A listagem usa o tipo pelo nome (sem abrir cada arquivo, o que
+    /// custava ~40% do tempo). Sem extensão o tipo fica genérico.
+    pub fn type_is_generic(&self) -> bool {
+        let imp = self.imp();
+        !imp.is_dir.get()
+            && !imp.sniffed.get()
+            && matches!(imp.ctype.borrow().as_str(), "" | "application/octet-stream")
+    }
+
+    /// Examina o conteúdo (uma vez, em background) para refinar um tipo
+    /// genérico; avisa `changed` se mudou. Devolve o tipo final.
+    pub async fn resolve_type(&self) -> String {
+        if !self.type_is_generic() {
+            return self.content_type();
+        }
+        let sniffed = self
+            .real_file()
+            .query_info_future(
+                "standard::content-type",
+                gio::FileQueryInfoFlags::NONE,
+                glib::Priority::LOW,
+            )
+            .await
+            .ok()
+            .and_then(|info| info.content_type());
+        let imp = self.imp();
+        imp.sniffed.set(true);
+        if let Some(ct) = sniffed.filter(|ct| *ct != *imp.ctype.borrow()) {
+            imp.ctype.replace(ct.to_string());
+            imp.kind.replace(None);
+            self.notify_changed();
+        }
+        self.content_type()
     }
 
     /// Descrição do tipo ("Imagem PNG", "Pasta"…), calculada sob demanda.

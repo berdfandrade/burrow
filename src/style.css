@@ -41,6 +41,9 @@ window.burrow.maximized .root, window.burrow.fullscreen .root, window.burrow.til
   margin: 1px 0;
   color: @b_text;
 }
+/* Alguns temas GTK pintam o rótulo da linha direto (branco num tema
+   escuro), ignorando a cor herdada da linha. */
+.sidebar-list > row.side-row label { color: inherit; }
 .sidebar-list > row.side-row:hover { background-color: @b_side_hover; }
 .sidebar-list > row.side-row:selected,
 .sidebar-list > row.side-row.active { background-color: @b_side_sel; color: @b_text; font-weight: 500; }
@@ -216,7 +219,9 @@ listview.column-list.inactive > row:selected .tile { color: @b_text; }
 label.info-name { font-size: 15px; font-weight: 600; }
 label.info-sub { font-size: 12px; color: @b_sub; }
 grid.info-grid { border-top: 1px solid @b_div; padding-top: 12px; font-size: 12px; margin: 0 8px; }
-.mono { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; }
+/* A monoespaçada do sistema: pedir uma família ausente fazia o fontconfig
+   ordenar centenas de fontes a cada tamanho novo. */
+.mono { font-family: monospace; }
 
 button.pill-button, menubutton.pill-button > button {
   min-height: 28px;
@@ -271,8 +276,10 @@ label.status {
 }
 button.ql-btn { min-width: 28px; min-height: 28px; }
 label.ql-title { font-weight: 600; }
-label.ql-text { padding: 28px 40px; font-size: 14px; color: @b_text; }
-label.ql-text.mono { font-size: 12px; padding: 20px 24px; }
+textview.ql-text, textview.ql-text > text { background: transparent; color: @b_text; }
+textview.ql-text { font-size: 14px; }
+textview.ql-text.mono { font-size: 12px; }
+textview.ql-text > text > selection { background-color: alpha(@b_accent, 0.3); }
 picture.ql-picture { margin: 16px; }
 label.ql-footer {
   min-height: 30px;

@@ -332,7 +332,15 @@ fn reload() {
         "@define-color b_seg_on_fg {};\n",
         css_color(&seg_fg)
     ));
-    s.push_str(include_str!("style.css"));
+    let cfg = config::get();
+    s.push_str(&scale_font_sizes(include_str!("style.css"), cfg.text_scale));
+    if config::is_font_family(&cfg.font) {
+        // Herdada por todos os widgets (o .mono mantém a monoespaçada).
+        s.push_str(&format!(
+            "\nwindow, popover, tooltip {{ font-family: \"{}\"; }}\n",
+            cfg.font
+        ));
+    }
     PROVIDER.with(|p| {
         if let Some(p) = p.borrow().as_ref() {
             p.load_from_string(&s);
@@ -422,6 +430,47 @@ pub fn set_theme(id: &str) {
         }
     });
     reload();
+}
+
+/// Fonte da interface (`None` = do sistema) e escala do texto.
+pub fn set_font(family: Option<&str>, scale: f32) {
+    config::update(|c| {
+        c.font = family
+            .filter(|f| config::is_font_family(f))
+            .unwrap_or_default()
+            .into();
+        c.text_scale = scale.clamp(0.8, 1.4);
+    });
+    reload();
+}
+
+/// Multiplica cada `font-size: Npx` do CSS por `k`.
+fn scale_font_sizes(css: &str, k: f32) -> String {
+    if (k - 1.0).abs() < 1e-3 {
+        return css.to_owned();
+    }
+    const KEY: &str = "font-size: ";
+    let mut out = String::with_capacity(css.len() + 64);
+    let mut rest = css;
+    while let Some(i) = rest.find(KEY) {
+        let (head, tail) = rest.split_at(i + KEY.len());
+        out.push_str(head);
+        let digits = tail
+            .find(|c: char| !c.is_ascii_digit() && c != '.')
+            .unwrap_or(0);
+        match (
+            tail[..digits].parse::<f32>(),
+            tail[digits..].starts_with("px"),
+        ) {
+            (Ok(px), true) => {
+                out.push_str(&format!("{:.1}", px * k));
+                rest = &tail[digits..];
+            }
+            _ => rest = tail,
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 pub fn set_accent(hex: &str) {
@@ -666,6 +715,15 @@ pub fn tag_color(tag: u8) -> Option<gdk::RGBA> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scales_font_sizes() {
+        let css = "a { font-size: 13px; } b { font-size: 1.5em; } c { font-size: 11px }";
+        assert_eq!(
+            scale_font_sizes(css, 1.1),
+            "a { font-size: 14.3px; } b { font-size: 1.5em; } c { font-size: 12.1px }"
+        );
+    }
 
     #[test]
     fn parses_theme_file() {

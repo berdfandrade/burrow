@@ -34,6 +34,8 @@ Brazilian Portuguese.
 - **Search:** instant filtering of the current folder; `Enter` runs a recursive search in the background.
 - **Themes:** six built-in themes plus your own `.theme` files, hot-reloaded on save. The
   Sistema theme follows the system light/dark preference (GTK theme name + portal `color-scheme`).
+- **Font:** **⋯ → Fonte** picks any installed font family (or the system font) and a text size
+  from Pequeno to Muito grande.
 - **14 small animations:**
   - folders that "breathe" on hover;
   - staggered entrance when opening a folder;
@@ -165,7 +167,7 @@ The approved design mockups are in [`design/`](design/), and the full spec is in
 
 - PDF preview shows the cached thumbnail when one exists; it does not render the first page.
 - Video and PDF thumbnails appear only if another program already generated them.
-- Burrow uses the system UI font. To use Inter, install it and set it as your system font.
+- By default Burrow uses the system UI font; any installed font can be picked in **⋯ → Fonte**.
 
 ## License
 

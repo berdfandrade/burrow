@@ -47,6 +47,8 @@ Compatível com GTK 4.14 / libadwaita 1.5 (Linux Mint 22, Ubuntu 24.04). X11 e W
 - Etiquetas em `user.xdg.tags` (reserva em `~/.local/share/burrow/tags.json`).
 - Busca instantânea na pasta; `Enter` faz a busca recursiva em background.
 - Tema claro/escuro do sistema (nome do tema GTK + portal `color-scheme`) e 4 cores de destaque.
+- **⋯ → Fonte**: qualquer família instalada (ou a do sistema) e o tamanho do texto, de
+  Pequeno a Muito grande.
 - As 14 animações do `CLAUDE.md`, só com transform/opacidade, interrompíveis e
   desligadas quando `gtk-enable-animations = false`.
 
@@ -133,6 +135,6 @@ No modo de diagnóstico, o app roda como instância separada, mesmo com outro Bu
 
 - A prévia de PDF mostra a miniatura do cache, quando existe (não renderiza a 1ª página).
 - Miniaturas de vídeo/PDF só aparecem se outro programa já as gerou no cache.
-- O app usa a fonte da interface do sistema. Pedir Inter quando ela não está instalada
-  fazia o fontconfig reordenar 700+ fontes a cada tamanho. Para usá-la, instale-a e
-  defina-a como fonte do sistema.
+- Por padrão o app usa a fonte da interface do sistema: pedir Inter quando ela não está
+  instalada fazia o fontconfig reordenar 700+ fontes a cada tamanho. Outra fonte instalada
+  pode ser escolhida em **⋯ → Fonte**.

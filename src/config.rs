@@ -14,6 +14,10 @@ pub struct Config {
     pub theme: String,
     /// Zoom da grade de ícones (1.0 = 100%).
     pub zoom: f32,
+    /// Família da fonte da interface; vazio = fonte do sistema.
+    pub font: String,
+    /// Escala do texto (1.0 = tamanhos do design).
+    pub text_scale: f32,
 }
 
 impl Default for Config {
@@ -24,6 +28,8 @@ impl Default for Config {
             view: "icons".into(),
             theme: "auto".into(),
             zoom: 1.0,
+            font: String::new(),
+            text_scale: 1.0,
         }
     }
 }
@@ -60,6 +66,12 @@ pub fn get() -> Config {
                                     cfg.zoom = z.clamp(0.5, 3.0);
                                 }
                             }
+                            Some(("font", v)) if is_font_family(v) => cfg.font = v.into(),
+                            Some(("text_scale", v)) => {
+                                if let Ok(k) = v.parse::<f32>() {
+                                    cfg.text_scale = k.clamp(0.8, 1.4);
+                                }
+                            }
                             Some(("hidden", v)) => cfg.show_hidden = v == "true",
                             Some(("view", v)) if ["icons", "list", "columns"].contains(&v) => {
                                 cfg.view = v.into()
@@ -82,12 +94,29 @@ pub fn is_theme_id(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// Tamanhos de texto oferecidos no menu (rótulo, escala).
+pub const TEXT_SCALES: [(&str, f32); 4] = [
+    ("Pequeno", 0.9),
+    ("Normal", 1.0),
+    ("Grande", 1.1),
+    ("Muito grande", 1.25),
+];
+
+/// Nome de família que pode ir entre aspas no CSS sem escapar nada.
+pub fn is_font_family(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 128
+        && !s
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '"' | '\\' | ';' | '{' | '}'))
+}
+
 pub fn update(f: impl FnOnce(&mut Config)) {
     let mut cfg = get();
     f(&mut cfg);
     let text = format!(
-        "accent={}\nhidden={}\nview={}\ntheme={}\nzoom={}\n",
-        cfg.accent, cfg.show_hidden, cfg.view, cfg.theme, cfg.zoom
+        "accent={}\nhidden={}\nview={}\ntheme={}\nzoom={}\nfont={}\ntext_scale={}\n",
+        cfg.accent, cfg.show_hidden, cfg.view, cfg.theme, cfg.zoom, cfg.font, cfg.text_scale
     );
     CONFIG.with(|c| *c.borrow_mut() = Some(cfg));
     let file = gio::File::for_path(path());
