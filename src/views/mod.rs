@@ -3,6 +3,7 @@ pub mod icon_view;
 pub mod list_view;
 pub mod quick_look;
 
+use crate::i18n::trf;
 use crate::model::FileItem;
 use crate::widgets::{FileTile, Mode};
 use crate::window::WeakWin;
@@ -153,6 +154,18 @@ fn attach_context_menu(tile: &FileTile, li: &gtk::ListItem, win: &WeakWin) {
 const MONTHS: [&str; 12] = [
     "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez",
 ];
+const MONTHS_EN: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+fn month(d: &glib::DateTime) -> &'static str {
+    let i = (d.month() as usize).saturating_sub(1) % 12;
+    if crate::i18n::is_en() {
+        MONTHS_EN[i]
+    } else {
+        MONTHS[i]
+    }
+}
 
 /// "Hoje, 07:12", "Ontem, 22:40" ou "26 nov 2026".
 pub fn fmt_date(unix: i64) -> String {
@@ -165,21 +178,16 @@ pub fn fmt_date(unix: i64) -> String {
     let day = |x: &glib::DateTime| (x.year(), x.day_of_year());
     let hm = format!("{:02}:{:02}", d.hour(), d.minute());
     if day(&d) == day(&now) {
-        return format!("Hoje, {hm}");
+        return trf("Hoje, {}", &[&hm]);
     }
     if now
         .add_days(-1)
         .map(|y| day(&y) == day(&d))
         .unwrap_or(false)
     {
-        return format!("Ontem, {hm}");
+        return trf("Ontem, {}", &[&hm]);
     }
-    format!(
-        "{} {} {}",
-        d.day_of_month(),
-        MONTHS[(d.month() as usize).saturating_sub(1) % 12],
-        d.year()
-    )
+    format!("{} {} {}", d.day_of_month(), month(&d), d.year())
 }
 
 pub fn fmt_date_time(unix: i64) -> String {
@@ -187,7 +195,7 @@ pub fn fmt_date_time(unix: i64) -> String {
         Ok(d) => format!(
             "{} {} {}, {:02}:{:02}",
             d.day_of_month(),
-            MONTHS[(d.month() as usize).saturating_sub(1) % 12],
+            month(&d),
             d.year(),
             d.hour(),
             d.minute()
@@ -211,7 +219,12 @@ pub fn fmt_size(n: u64) -> String {
     if i == 1 {
         format!("{} KB", v.round() as u64)
     } else {
-        format!("{:.1} {}", v, U[i]).replace('.', ",")
+        let s = format!("{:.1} {}", v, U[i]);
+        if crate::i18n::is_en() {
+            s
+        } else {
+            s.replace('.', ",")
+        }
     }
 }
 

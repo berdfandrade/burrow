@@ -4,6 +4,7 @@
 
 use crate::anim::particles::{FlightSpec, FxLayer};
 use crate::config::{self, ACCENTS};
+use crate::i18n::{tr, trf};
 use crate::icons;
 use crate::model::{DirEvent, Directory, FileItem};
 use crate::ops::file_ops::{self, Transfer, Undone};
@@ -149,14 +150,14 @@ fn dots_icon() -> Canvas {
 /// Nome amigável de um local (título do header e da barra de caminho).
 pub fn display_title(f: &gio::File) -> String {
     match f.uri_scheme().as_deref() {
-        Some("trash") => return "Lixeira".into(),
-        Some("recent") => return "Recentes".into(),
-        Some("network") => return "Rede".into(),
+        Some("trash") => return tr("Lixeira").into(),
+        Some("recent") => return tr("Recentes").into(),
+        Some("network") => return tr("Rede").into(),
         _ => {}
     }
     match f.path() {
         Some(p) if p == glib::home_dir() => glib::user_name().to_string_lossy().into(),
-        Some(p) if p == std::path::Path::new("/") => "Sistema de arquivos".into(),
+        Some(p) if p == std::path::Path::new("/") => tr("Sistema de arquivos").into(),
         _ => f
             .basename()
             .map(|b| b.to_string_lossy().into_owned())
@@ -192,7 +193,7 @@ impl Win {
 
     /// Diagnóstico: `BURROW_SHOT=arquivo.png` renderiza a janela (via GSK)
     /// depois de 1,5 s e sai. `BURROW_SHOT_VIEW=list|columns|preview` muda
-    /// a visualização antes.
+    /// a visualização antes; `lang` troca para inglês (reiniciando).
     fn schedule_shot(&self, path: String) {
         let w = self.weak();
         let step = std::env::var("BURROW_SHOT_VIEW").unwrap_or_default();
@@ -202,6 +203,16 @@ impl Win {
                 "menu" => {
                     win.set_view(View::Icons, false);
                     win.0.more.popup();
+                }
+                // Troca para inglês (reinicia; a nova instância repete o
+                // passo, já em inglês, e tira a captura).
+                "lang" => {
+                    win.set_view(View::Icons, false);
+                    let _ = WidgetExt::activate_action(
+                        &win.0.window,
+                        "win.lang",
+                        Some(&"en".to_variant()),
+                    );
                 }
                 "search" => {
                     win.set_view(View::Icons, false);
@@ -630,7 +641,9 @@ impl Win {
                 let dir = theme::ensure_themes_dir().await;
                 if let Some(win) = w.upgrade() {
                     win.navigate(&dir, true);
-                    win.flash("Edite ou copie um .theme aqui — o Burrow recarrega ao salvar");
+                    win.flash(tr(
+                        "Edite ou copie um .theme aqui — o Burrow recarrega ao salvar",
+                    ));
                 }
             });
         });
@@ -657,7 +670,9 @@ impl Win {
         let fa = font.clone();
         choose_font.connect_activate(move |_, _| {
             let Some(win) = w.upgrade() else { return };
-            let dialog = gtk::FontDialog::builder().title("Fonte do Burrow").build();
+            let dialog = gtk::FontDialog::builder()
+                .title(tr("Fonte do Burrow"))
+                .build();
             let w = win.weak();
             let fa = fa.clone();
             glib::spawn_future_local(async move {
@@ -675,6 +690,29 @@ impl Win {
             });
         });
         group.add_action(&choose_font);
+
+        // Idioma: vale desde a partida (textos do GTK e do sistema
+        // também), então o Burrow reabre na mesma pasta.
+        let lang = gio::SimpleAction::new_stateful(
+            "lang",
+            Some(glib::VariantTy::STRING),
+            &config::get().lang.to_variant(),
+        );
+        let w = self.weak();
+        lang.connect_activate(move |a, p| {
+            let (Some(win), Some(id)) = (w.upgrade(), p.and_then(|p| p.get::<String>())) else {
+                return;
+            };
+            if id == config::get().lang {
+                return;
+            }
+            a.set_state(&id.to_variant());
+            config::update(|c| c.lang = id);
+            if let Some(app) = win.0.window.application() {
+                crate::restart(&app, win.location());
+            }
+        });
+        group.add_action(&lang);
 
         let text_scale = gio::SimpleAction::new_stateful(
             "text-scale",
@@ -866,7 +904,7 @@ impl Win {
             icon_view::fit_columns(&self.0.grid);
             let z = file_tile::zoom();
             config::update(|c| c.zoom = z);
-            self.flash(&format!("Ícones em {}%", (z * 100.0).round()));
+            self.flash(&trf("Ícones em {}%", &[&(z * 100.0).round()]));
         }
     }
 
@@ -1036,7 +1074,7 @@ impl Win {
         i.title.set_text(&title);
         i.window.set_title(Some(&format!("{title} — Burrow")));
         i.search
-            .set_placeholder_text(Some(&format!("Buscar em {title}")));
+            .set_placeholder_text(Some(&trf("Buscar em {}", &[&title])));
         if !i.search.text().is_empty() {
             i.search.set_text("");
         }
@@ -1096,7 +1134,7 @@ impl Win {
                         }
                         None => {
                             if let Some(win) = w.upgrade() {
-                                win.flash("Não foi possível montar o volume");
+                                win.flash(tr("Não foi possível montar o volume"));
                             }
                         }
                     }
@@ -1135,7 +1173,7 @@ impl Win {
                 if e.matches(gio::IOErrorEnum::PermissionDenied) {
                     i.empty.set(Empty::NoAccess);
                 } else {
-                    self.flash(&format!("Erro ao abrir: {}", e.message()));
+                    self.flash(&trf("Erro ao abrir: {}", &[&e.message()]));
                 }
             }
         }
@@ -1202,22 +1240,15 @@ impl Win {
         } else {
             (i.sel.selection().size(), i.sorted.n_items() as u64)
         };
-        let itens = if total == 1 { "item" } else { "itens" };
-        let mut s = if n == 0 {
-            format!("{total} {itens}")
-        } else {
-            format!(
-                "{n} de {total} {itens} {}",
-                if n == 1 {
-                    "selecionado"
-                } else {
-                    "selecionados"
-                }
-            )
+        let itens = tr(if total == 1 { "item" } else { "itens" });
+        let mut s = match n {
+            0 => trf("{} {}", &[&total, &itens]),
+            1 => trf("{} de {} {} selecionado", &[&n, &total, &itens]),
+            _ => trf("{} de {} {} selecionados", &[&n, &total, &itens]),
         };
         let free = i.free.borrow();
         if !free.is_empty() {
-            s.push_str(&format!(" · {free} disponíveis"));
+            s.push_str(&trf(" · {} disponíveis", &[&*free]));
         }
         i.status.set_text(&s);
     }
@@ -1356,11 +1387,11 @@ impl Win {
         });
         i.columns.set_show_hidden(on);
         config::update(|c| c.show_hidden = on);
-        self.flash(if on {
+        self.flash(tr(if on {
             "Mostrando arquivos ocultos"
         } else {
             "Ocultando arquivos ocultos"
-        });
+        }));
     }
 
     // ------------------------------------------------------------ seleção
@@ -1451,7 +1482,7 @@ impl Win {
             move |r| {
                 if let (Err(e), Some(win)) = (r, w.upgrade()) {
                     if !e.matches(gtk::DialogError::Dismissed) {
-                        win.flash(&format!("Não foi possível abrir: {}", e.message()));
+                        win.flash(&trf("Não foi possível abrir: {}", &[&e.message()]));
                     }
                 }
             },
@@ -1461,7 +1492,7 @@ impl Win {
     fn launch_with(&self, app: &gio::AppInfo, files: &[gio::File]) {
         let ctx = WidgetExt::display(&self.0.window).app_launch_context();
         if let Err(e) = app.launch(files, Some(&ctx)) {
-            self.flash(&format!("Não foi possível abrir: {}", e.message()));
+            self.flash(&trf("Não foi possível abrir: {}", &[&e.message()]));
         }
     }
 
@@ -1471,7 +1502,7 @@ impl Win {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let apps = gio::AppInfo::all_for_type(&item.content_type());
         if apps.is_empty() {
-            b.append(&gtk::Label::new(Some("Nenhum aplicativo encontrado")));
+            b.append(&gtk::Label::new(Some(tr("Nenhum aplicativo encontrado"))));
         }
         for app in apps {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -1500,7 +1531,7 @@ impl Win {
 
     pub fn open_terminal(&self, dir: &gio::File) {
         let Some(path) = dir.path() else {
-            self.flash("O terminal só abre em pastas locais");
+            self.flash(tr("O terminal só abre em pastas locais"));
             return;
         };
         let env_term = std::env::var("TERMINAL").ok();
@@ -1518,7 +1549,9 @@ impl Win {
                 return;
             }
         }
-        self.flash("Nenhum terminal encontrado (x-terminal-emulator, gnome-terminal ou $TERMINAL)");
+        self.flash(tr(
+            "Nenhum terminal encontrado (x-terminal-emulator, gnome-terminal ou $TERMINAL)",
+        ));
     }
 
     // ------------------------------------------------------------- menus
@@ -1531,7 +1564,7 @@ impl Win {
         let Some(item) = tile.item() else { return };
         let menu = gio::Menu::new();
         let s1 = gio::Menu::new();
-        s1.append(Some("Abrir"), Some("win.open"));
+        s1.append(Some(tr("Abrir")), Some("win.open"));
         if !item.is_dir() {
             let apps = gio::Menu::new();
             for app in gio::AppInfo::all_for_type(&item.content_type())
@@ -1548,33 +1581,33 @@ impl Win {
                     );
                 }
             }
-            s1.append_submenu(Some("Abrir com"), &apps);
+            s1.append_submenu(Some(tr("Abrir com")), &apps);
         }
-        s1.append(Some("Prévia rápida"), Some("win.preview"));
+        s1.append(Some(tr("Prévia rápida")), Some("win.preview"));
         menu.append_section(None, &s1);
         let s2 = gio::Menu::new();
-        s2.append(Some("Renomear…"), Some("win.rename"));
-        s2.append(Some("Copiar"), Some("win.copy"));
-        s2.append(Some("Recortar"), Some("win.cut"));
+        s2.append(Some(tr("Renomear…")), Some("win.rename"));
+        s2.append(Some(tr("Copiar")), Some("win.copy"));
+        s2.append(Some(tr("Recortar")), Some("win.cut"));
         if item.is_dir() {
-            s2.append(Some("Colar"), Some("win.paste"));
+            s2.append(Some(tr("Colar")), Some("win.paste"));
         }
         menu.append_section(None, &s2);
         let tags = gio::Menu::new();
-        tags.append(Some("Nenhuma"), Some("win.tag(byte 0)"));
+        tags.append(Some(tr("Nenhuma")), Some("win.tag(byte 0)"));
         for (k, (name, _)) in theme::TAGS.iter().enumerate() {
-            tags.append(Some(name), Some(&format!("win.tag(byte {})", k + 1)));
+            tags.append(Some(tr(name)), Some(&format!("win.tag(byte {})", k + 1)));
         }
         let s3 = gio::Menu::new();
-        s3.append_submenu(Some("Etiqueta"), &tags);
+        s3.append_submenu(Some(tr("Etiqueta")), &tags);
         menu.append_section(None, &s3);
         let s4 = gio::Menu::new();
-        s4.append(Some("Mover para a lixeira"), Some("win.trash"));
-        s4.append(Some("Apagar permanentemente…"), Some("win.delete"));
+        s4.append(Some(tr("Mover para a lixeira")), Some("win.trash"));
+        s4.append(Some(tr("Apagar permanentemente…")), Some("win.delete"));
         menu.append_section(None, &s4);
         if item.is_dir() {
             let s5 = gio::Menu::new();
-            s5.append(Some("Abrir terminal aqui"), Some("win.terminal-at"));
+            s5.append(Some(tr("Abrir terminal aqui")), Some("win.terminal-at"));
             menu.append_section(None, &s5);
         }
         self.popup_menu(&menu, tile.upcast_ref(), x, y);
@@ -1719,7 +1752,7 @@ impl Win {
                         }
                     }
                 }
-                Err(e) => win.flash(&format!("Falha ao transferir: {}", e.message())),
+                Err(e) => win.flash(&trf("Falha ao transferir: {}", &[&e.message()])),
             }
         });
     }
@@ -1742,9 +1775,13 @@ impl Win {
         }
         let n = files.len();
         self.0.cut.replace(cut.then_some(files));
-        self.flash(&format!(
-            "{n} {} para a área de transferência",
-            if cut { "recortado(s)" } else { "copiado(s)" }
+        self.flash(&trf(
+            if cut {
+                "{} recortado(s) para a área de transferência"
+            } else {
+                "{} copiado(s) para a área de transferência"
+            },
+            &[&n],
         ));
     }
 
@@ -1846,9 +1883,9 @@ impl Win {
                     }
                 }
                 Err(e) => {
-                    win.flash(&format!(
+                    win.flash(&trf(
                         "Não foi possível mover para a lixeira: {}",
-                        e.message()
+                        &[&e.message()],
                     ));
                     for it in &items {
                         if let Some(t) = tile_for(it) {
@@ -1870,12 +1907,12 @@ impl Win {
         let dialog = gtk::AlertDialog::builder()
             .modal(true)
             .message(if n == 1 {
-                format!("Apagar “{}” permanentemente?", items[0].name())
+                trf("Apagar “{}” permanentemente?", &[&items[0].name()])
             } else {
-                format!("Apagar {n} itens permanentemente?")
+                trf("Apagar {} itens permanentemente?", &[&n])
             })
-            .detail("Esta ação não pode ser desfeita.")
-            .buttons(["Cancelar", "Apagar"])
+            .detail(tr("Esta ação não pode ser desfeita."))
+            .buttons([tr("Cancelar"), tr("Apagar")])
             .cancel_button(0)
             .default_button(0)
             .build();
@@ -1898,7 +1935,7 @@ impl Win {
             }
             let files: Vec<gio::File> = items.iter().map(|i| i.file().clone()).collect();
             if let Err(e) = file_ops::delete(&files).await {
-                win.flash(&format!("Erro ao apagar: {}", e.message()));
+                win.flash(&trf("Erro ao apagar: {}", &[&e.message()]));
             }
         });
     }
@@ -1910,8 +1947,8 @@ impl Win {
             let res = file_ops::undo(progress).await;
             let Some(win) = w.upgrade() else { return };
             match res {
-                Ok(None) => win.flash("Nada para desfazer"),
-                Ok(Some(Undone::Other(msg))) => win.flash(msg),
+                Ok(None) => win.flash(tr("Nada para desfazer")),
+                Ok(Some(Undone::Other(msg))) => win.flash(tr(msg)),
                 Ok(Some(Undone::Restored(files))) => {
                     let here = win.location();
                     for f in &files {
@@ -1923,7 +1960,7 @@ impl Win {
                             win.0.dir.insert_now(f, 2);
                         }
                     }
-                    win.flash(&format!("{} item(ns) de volta da lixeira", files.len()));
+                    win.flash(&trf("{} item(ns) de volta da lixeira", &[&files.len()]));
                     // O arquivo volta voando da Lixeira para o lugar.
                     let w2 = win.weak();
                     glib::timeout_add_local_once(
@@ -1967,7 +2004,7 @@ impl Win {
                         },
                     );
                 }
-                Err(e) => win.flash(&format!("Não foi possível desfazer: {}", e.message())),
+                Err(e) => win.flash(&trf("Não foi possível desfazer: {}", &[&e.message()])),
             }
         });
     }
@@ -1987,7 +2024,7 @@ impl Win {
                     win.0.dir.insert_now(&f, 1);
                     win.select_when_ready(f, 25, |win| win.rename_selection());
                 }
-                Err(e) => win.flash(&format!("Não foi possível criar a pasta: {}", e.message())),
+                Err(e) => win.flash(&trf("Não foi possível criar a pasta: {}", &[&e.message()])),
             }
         });
     }
@@ -2059,7 +2096,7 @@ impl Win {
                         win.select_when_ready(to, 25, |_| {});
                     }
                     Err(e) => {
-                        win.flash(&format!("Não foi possível renomear: {}", e.message()));
+                        win.flash(&trf("Não foi possível renomear: {}", &[&e.message()]));
                         if let Some(t) = win.0.dir.find(&file).and_then(|i| tile_for(&i)) {
                             t.shake();
                         }
@@ -2092,7 +2129,7 @@ impl Win {
                             win.0.filter.changed(gtk::FilterChange::Different);
                         }
                     }
-                    Err(e) => win.flash(&format!("Não foi possível etiquetar: {}", e.message())),
+                    Err(e) => win.flash(&trf("Não foi possível etiquetar: {}", &[&e.message()])),
                 }
             });
         }
@@ -2141,27 +2178,30 @@ impl Win {
 fn more_menu(with_paste: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     let s1 = gio::Menu::new();
-    s1.append(Some("Nova pasta"), Some("win.new-folder"));
+    s1.append(Some(tr("Nova pasta")), Some("win.new-folder"));
     if with_paste {
-        s1.append(Some("Colar"), Some("win.paste"));
+        s1.append(Some(tr("Colar")), Some("win.paste"));
     }
-    s1.append(Some("Abrir terminal aqui"), Some("win.terminal"));
+    s1.append(Some(tr("Abrir terminal aqui")), Some("win.terminal"));
     menu.append_section(None, &s1);
     let s2 = gio::Menu::new();
-    s2.append(Some("Mostrar arquivos ocultos"), Some("win.toggle-hidden"));
-    s2.append(Some("Desfazer"), Some("win.undo"));
+    s2.append(
+        Some(tr("Mostrar arquivos ocultos")),
+        Some("win.toggle-hidden"),
+    );
+    s2.append(Some(tr("Desfazer")), Some("win.undo"));
     let accents = gio::Menu::new();
     for (name, hex) in ACCENTS {
-        accents.append(Some(name), Some(&format!("win.accent('{hex}')")));
+        accents.append(Some(tr(name)), Some(&format!("win.accent('{hex}')")));
     }
-    s2.append_submenu(Some("Cor de destaque"), &accents);
+    s2.append_submenu(Some(tr("Cor de destaque")), &accents);
     let themes = gio::Menu::new();
     let builtin = gio::Menu::new();
     let user = gio::Menu::new();
     for t in theme::themes() {
         let target = if t.user { &user } else { &builtin };
         target.append(
-            Some(&t.name),
+            Some(tr(&t.name)),
             Some(&gio::Action::print_detailed_name(
                 "win.theme",
                 Some(&t.id.to_variant()),
@@ -2170,19 +2210,38 @@ fn more_menu(with_paste: bool) -> gio::Menu {
     }
     themes.append_section(None, &builtin);
     if user.n_items() > 0 {
-        themes.append_section(Some("Meus temas"), &user);
+        themes.append_section(Some(tr("Meus temas")), &user);
     }
     let manage = gio::Menu::new();
-    manage.append(Some("Pasta de temas…"), Some("win.open-themes"));
+    manage.append(Some(tr("Pasta de temas…")), Some("win.open-themes"));
     themes.append_section(None, &manage);
-    s2.append_submenu(Some("Tema"), &themes);
-    s2.append_submenu(Some("Fonte"), &font_menu());
+    s2.append_submenu(Some(tr("Tema")), &themes);
+    s2.append_submenu(Some(tr("Fonte")), &font_menu());
+    s2.append_submenu(Some(tr("Idioma")), &lang_menu());
     menu.append_section(None, &s2);
     menu
 }
 
 fn scale_id(k: f32) -> String {
     format!("{k:.2}")
+}
+
+fn lang_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    let item = |label: &str, id: &str| {
+        gio::MenuItem::new(
+            Some(label),
+            Some(&gio::Action::print_detailed_name(
+                "win.lang",
+                Some(&id.to_variant()),
+            )),
+        )
+    };
+    menu.append_item(&item(tr("Idioma do sistema"), "auto"));
+    for (id, name) in crate::i18n::LANGS {
+        menu.append_item(&item(name, id));
+    }
+    menu
 }
 
 fn font_menu() -> gio::Menu {
@@ -2198,23 +2257,23 @@ fn font_menu() -> gio::Menu {
             )),
         )
     };
-    fam.append_item(&item("Fonte do sistema", ""));
+    fam.append_item(&item(tr("Fonte do sistema"), ""));
     if !cfg.font.is_empty() {
         fam.append_item(&item(&cfg.font, &cfg.font));
     }
-    fam.append(Some("Escolher fonte…"), Some("win.choose-font"));
+    fam.append(Some(tr("Escolher fonte…")), Some("win.choose-font"));
     menu.append_section(None, &fam);
     let sizes = gio::Menu::new();
     for (name, k) in config::TEXT_SCALES {
         sizes.append(
-            Some(name),
+            Some(tr(name)),
             Some(&gio::Action::print_detailed_name(
                 "win.text-scale",
                 Some(&scale_id(k).to_variant()),
             )),
         );
     }
-    menu.append_section(Some("Tamanho do texto"), &sizes);
+    menu.append_section(Some(tr("Tamanho do texto")), &sizes);
     menu
 }
 
@@ -2232,8 +2291,8 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
     window.set_titlebar(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
 
     // ---- header
-    let back_btn = tb_button(icons::BACK, "Voltar (Alt+←)", 16);
-    let fwd_btn = tb_button(icons::FORWARD, "Avançar (Alt+→)", 16);
+    let back_btn = tb_button(icons::BACK, tr("Voltar (Alt+←)"), 16);
+    let fwd_btn = tb_button(icons::FORWARD, tr("Avançar (Alt+→)"), 16);
     let title = gtk::Label::builder()
         .xalign(0.0)
         .hexpand(true)
@@ -2242,14 +2301,14 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
     title.add_css_class("place-title");
     let seg = gtk::Box::new(gtk::Orientation::Horizontal, 2);
     seg.add_css_class("segmented");
-    let b_icons = seg_button(icons::GRID, "Ícones (Ctrl+1)");
-    let b_list = seg_button(icons::LIST, "Lista (Ctrl+2)");
-    let b_cols = seg_button(icons::COLUMNS, "Colunas (Ctrl+3)");
+    let b_icons = seg_button(icons::GRID, tr("Ícones (Ctrl+1)"));
+    let b_list = seg_button(icons::LIST, tr("Lista (Ctrl+2)"));
+    let b_cols = seg_button(icons::COLUMNS, tr("Colunas (Ctrl+3)"));
     b_list.set_group(Some(&b_icons));
     b_cols.set_group(Some(&b_icons));
     let b_prev = gtk::Button::builder()
         .child(&Canvas::icon(icons::EYE, 16, 1.8))
-        .tooltip_text("Prévia rápida (Espaço)")
+        .tooltip_text(tr("Prévia rápida (Espaço)"))
         .build();
     b_prev.add_css_class("seg");
     b_prev.set_action_name(Some("win.preview"));
@@ -2261,17 +2320,17 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
     ] {
         seg.append(b);
     }
-    let new_folder = tb_button(icons::NEW_FOLDER, "Nova pasta (Ctrl+Shift+N)", 17);
+    let new_folder = tb_button(icons::NEW_FOLDER, tr("Nova pasta (Ctrl+Shift+N)"), 17);
     new_folder.set_action_name(Some("win.new-folder"));
     new_folder.add_css_class("gap-left");
     let more = gtk::MenuButton::builder()
         .child(&dots_icon())
-        .tooltip_text("Mais ações")
+        .tooltip_text(tr("Mais ações"))
         .build();
     more.add_css_class("tb");
 
     let search = gtk::Text::builder()
-        .placeholder_text("Buscar")
+        .placeholder_text(tr("Buscar"))
         .width_chars(14)
         .build();
     search.add_css_class("search-text");
@@ -2286,7 +2345,7 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
     let search_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     search_box.add_css_class("search");
     search_box.add_css_class("collapsed");
-    search_box.set_tooltip_text(Some("Buscar (Ctrl+F)"));
+    search_box.set_tooltip_text(Some(tr("Buscar (Ctrl+F)")));
     search_box.append(&search_rev);
     search_box.append(&Canvas::icon(icons::SEARCH, 14, 2.0));
     search_rev.set_visible(false);

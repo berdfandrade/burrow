@@ -47,6 +47,9 @@ Compatível com GTK 4.14 / libadwaita 1.5 (Linux Mint 22, Ubuntu 24.04). X11 e W
 - Etiquetas em `user.xdg.tags` (reserva em `~/.local/share/burrow/tags.json`).
 - Busca instantânea na pasta; `Enter` faz a busca recursiva em background.
 - Tema claro/escuro do sistema (nome do tema GTK + portal `color-scheme`) e 4 cores de destaque.
+- **⋯ → Idioma**: português ou inglês. Por padrão segue o sistema (português num sistema
+  em português, inglês nos outros); ao trocar, o Burrow reabre na mesma pasta, para os
+  diálogos do GTK e os tipos de arquivo acompanharem.
 - **⋯ → Fonte**: qualquer família instalada (ou a do sistema) e o tamanho do texto, de
   Pequeno a Muito grande.
 - As 14 animações do `CLAUDE.md`, só com transform/opacidade, interrompíveis e

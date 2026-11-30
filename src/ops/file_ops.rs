@@ -2,6 +2,7 @@
 //! renomear, lixeira, apagar, nova pasta. A operação acontece na hora; as
 //! animações são só a camada visual por cima.
 
+use crate::i18n::tr;
 use gtk::{gio, glib, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
@@ -103,10 +104,11 @@ async fn unique_child(dir: &gio::File, name: &str, suffix: &str) -> gio::File {
 }
 
 pub async fn new_folder(dir: &gio::File) -> Result<gio::File, glib::Error> {
-    let mut f = dir.child("Nova pasta");
+    let base = tr("Nova pasta");
+    let mut f = dir.child(base);
     let mut n = 2;
     while exists(&f).await {
-        f = dir.child(format!("Nova pasta {n}"));
+        f = dir.child(format!("{base} {n}"));
         n += 1;
     }
     f.make_directory_future(P).await?;
@@ -327,7 +329,7 @@ pub async fn transfer(
         if mode == Transfer::Move && (dest.equal(src) || dest.has_prefix(src)) {
             continue;
         }
-        let dst = unique_child(dest, &name, "cópia").await;
+        let dst = unique_child(dest, &name, tr("cópia")).await;
         let r = match mode {
             Transfer::Move => move_one(src, &dst, &prog).await,
             _ => copy_rec(src.clone(), dst.clone(), prog.clone()).await,

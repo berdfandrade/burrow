@@ -4,7 +4,7 @@
 
 A fast, native file manager for Linux, inspired by the macOS Finder, written in **Rust + GTK4**.
 Animations are built from springs and touch only transform and opacity. The interface is in
-Brazilian Portuguese.
+English or Brazilian Portuguese.
 
 ![Burrow — icon grid, light theme](docs/screenshots/icons-light.png)
 
@@ -33,8 +33,11 @@ Brazilian Portuguese.
   unsupported), shown as dots and filterable from the sidebar.
 - **Search:** instant filtering of the current folder; `Enter` runs a recursive search in the background.
 - **Themes:** six built-in themes plus your own `.theme` files, hot-reloaded on save. The
-  Sistema theme follows the system light/dark preference (GTK theme name + portal `color-scheme`).
-- **Font:** **⋯ → Fonte** picks any installed font family (or the system font) and a text size
+  System theme follows the system light/dark preference (GTK theme name + portal `color-scheme`).
+- **Language:** follows the system (Portuguese on a Portuguese system, English otherwise);
+  **⋯ → Language** switches it and reopens Burrow in the same folder, so GTK dialogs and file
+  kinds follow too.
+- **Font:** **⋯ → Font** picks any installed font family (or the system font) and a text size
   from Pequeno to Muito grande.
 - **14 small animations:**
   - folders that "breathe" on hover;
@@ -87,18 +90,18 @@ cargo run --release -- ~/Downloads
 
 ## Themes
 
-**⋯ → Tema** lists the built-ins:
+**⋯ → Theme** lists the built-ins:
 
 | Theme | Look |
 |---|---|
-| Sistema | follows the system |
-| Claro | light |
-| Escuro | dark |
-| Areia | sand |
-| Floresta | forest |
-| Meia-noite | midnight |
+| System | follows the system light/dark preference |
+| Light | white |
+| Dark | graphite |
+| Sand | warm beige |
+| Forest | green |
+| Midnight | deep blue |
 
-Your own themes appear in the same menu. **Tema → Pasta de temas…** opens
+Your own themes appear in the same menu. **Theme → Themes Folder…** opens
 `~/.config/burrow/themes/` with an example. A theme is a short key = value file:
 
 ```ini
@@ -167,7 +170,7 @@ The approved design mockups are in [`design/`](design/), and the full spec is in
 
 - PDF preview shows the cached thumbnail when one exists; it does not render the first page.
 - Video and PDF thumbnails appear only if another program already generated them.
-- By default Burrow uses the system UI font; any installed font can be picked in **⋯ → Fonte**.
+- By default Burrow uses the system UI font; any installed font can be picked in **⋯ → Font**.
 
 ## License
 

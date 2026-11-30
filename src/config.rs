@@ -18,6 +18,8 @@ pub struct Config {
     pub font: String,
     /// Escala do texto (1.0 = tamanhos do design).
     pub text_scale: f32,
+    /// Idioma: `auto` (o do sistema), `pt` ou `en`.
+    pub lang: String,
 }
 
 impl Default for Config {
@@ -30,6 +32,7 @@ impl Default for Config {
             zoom: 1.0,
             font: String::new(),
             text_scale: 1.0,
+            lang: "auto".into(),
         }
     }
 }
@@ -72,6 +75,9 @@ pub fn get() -> Config {
                                     cfg.text_scale = k.clamp(0.8, 1.4);
                                 }
                             }
+                            Some(("lang", v)) if ["auto", "pt", "en"].contains(&v) => {
+                                cfg.lang = v.into()
+                            }
                             Some(("hidden", v)) => cfg.show_hidden = v == "true",
                             Some(("view", v)) if ["icons", "list", "columns"].contains(&v) => {
                                 cfg.view = v.into()
@@ -111,13 +117,33 @@ pub fn is_font_family(s: &str) -> bool {
             .any(|c| c.is_control() || matches!(c, '"' | '\\' | ';' | '{' | '}'))
 }
 
+fn serialize(cfg: &Config) -> String {
+    format!(
+        "accent={}\nhidden={}\nview={}\ntheme={}\nzoom={}\nfont={}\ntext_scale={}\nlang={}\n",
+        cfg.accent,
+        cfg.show_hidden,
+        cfg.view,
+        cfg.theme,
+        cfg.zoom,
+        cfg.font,
+        cfg.text_scale,
+        cfg.lang
+    )
+}
+
+/// Grava agora, de forma síncrona (antes de reiniciar o app).
+pub fn flush() {
+    let p = path();
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(p, serialize(&get()));
+}
+
 pub fn update(f: impl FnOnce(&mut Config)) {
     let mut cfg = get();
     f(&mut cfg);
-    let text = format!(
-        "accent={}\nhidden={}\nview={}\ntheme={}\nzoom={}\nfont={}\ntext_scale={}\n",
-        cfg.accent, cfg.show_hidden, cfg.view, cfg.theme, cfg.zoom, cfg.font, cfg.text_scale
-    );
+    let text = serialize(&cfg);
     CONFIG.with(|c| *c.borrow_mut() = Some(cfg));
     let file = gio::File::for_path(path());
     glib::spawn_future_local(async move {

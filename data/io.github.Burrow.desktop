@@ -1,8 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=Burrow
-GenericName=Navegador de arquivos
-Comment=Navegue e organize seus arquivos
+GenericName=File Manager
+GenericName[pt_BR]=Navegador de arquivos
+GenericName[pt]=Navegador de arquivos
+Comment=Browse and organize your files
+Comment[pt_BR]=Navegue e organize seus arquivos
+Comment[pt]=Navegue e organize seus arquivos
 Exec=burrow %U
 Icon=io.github.Burrow
 Terminal=false
@@ -14,5 +18,7 @@ Keywords=arquivos;pastas;gerenciador;explorer;finder;files;folder;
 Actions=new-window;
 
 [Desktop Action new-window]
-Name=Nova janela
+Name=New Window
+Name[pt_BR]=Nova janela
+Name[pt]=Nova janela
 Exec=burrow

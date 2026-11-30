@@ -3,6 +3,7 @@
 
 use super::Canvas;
 use crate::anim::{self, Chan};
+use crate::i18n::{tr, volume_name};
 use crate::icons;
 use crate::theme;
 use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
@@ -144,10 +145,10 @@ impl Sidebar {
 
         let home = gio::File::for_path(glib::home_dir());
         let user = glib::user_name().to_string_lossy().to_string();
-        Self::title(inner, "Favoritos");
+        Self::title(inner, tr("Favoritos"));
         Self::add(
             inner,
-            "Recentes",
+            tr("Recentes"),
             icons::RECENT,
             Place::Location(gio::File::for_uri("recent:///")),
         );
@@ -160,17 +161,17 @@ impl Sidebar {
             ("Imagens", icons::IMAGES, D::Pictures),
         ] {
             if let Some(f) = user_dir(dir) {
-                Self::add(inner, label, icon, Place::Location(f));
+                Self::add(inner, tr(label), icon, Place::Location(f));
             }
         }
         if let Some(p) = inner.projects.borrow().clone() {
-            Self::add(inner, "Projetos", icons::CODE, Place::Location(p));
+            Self::add(inner, tr("Projetos"), icons::CODE, Place::Location(p));
         }
 
-        Self::title(inner, "Locais");
+        Self::title(inner, tr("Locais"));
         Self::add(
             inner,
-            "Sistema de arquivos",
+            tr("Sistema de arquivos"),
             icons::FS,
             Place::Location(gio::File::for_path("/")),
         );
@@ -183,28 +184,38 @@ impl Sidebar {
                 {
                     continue;
                 }
-                Self::add(inner, &m.name(), icons::DISK, Place::Location(m.root()));
+                Self::add(
+                    inner,
+                    &volume_name(&m.name()),
+                    icons::DISK,
+                    Place::Location(m.root()),
+                );
             }
             for v in mon.volumes() {
                 if v.get_mount().is_none() && v.can_mount() {
-                    Self::add(inner, &v.name(), icons::DISK, Place::Volume(v));
+                    Self::add(
+                        inner,
+                        &volume_name(&v.name()),
+                        icons::DISK,
+                        Place::Volume(v),
+                    );
                 }
             }
         }
         Self::add(
             inner,
-            "Rede",
+            tr("Rede"),
             icons::NET,
             Place::Location(gio::File::for_uri("network:///")),
         );
         Self::add(
             inner,
-            "Lixeira",
+            tr("Lixeira"),
             icons::TRASH,
             Place::Location(gio::File::for_uri("trash:///")),
         );
 
-        Self::title(inner, "Etiquetas");
+        Self::title(inner, tr("Etiquetas"));
         for (i, _) in theme::TAGS.iter().enumerate() {
             Self::add_tag(inner, i as u8 + 1);
         }
@@ -249,7 +260,7 @@ impl Sidebar {
         let color = theme::tag_color(tag).unwrap_or(gdk::RGBA::BLACK);
         dot.set_draw(move |_, s, w, h| super::file_tile::dot(s, w / 2.0, h / 2.0, 5.0, &color));
         b.append(&dot);
-        let name = theme::TAGS[(tag - 1) as usize].0;
+        let name = tr(theme::TAGS[(tag - 1) as usize].0);
         b.append(
             &gtk::Label::builder()
                 .label(name)

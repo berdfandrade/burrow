@@ -3,6 +3,7 @@
 //! atual; colunas que já batem com a cadeia são reaproveitadas.
 
 use super::{fmt_date_time, fmt_size, quick_look, tile_factory};
+use crate::i18n::tr;
 use crate::icons;
 use crate::model::{Directory, FileItem};
 use crate::theme;
@@ -412,12 +413,15 @@ impl InfoPanel {
             grid.attach(&v, 1, row, 1, 1);
             v
         };
-        let created = mk(0, "Criado");
-        let modified = mk(1, "Modificado");
-        let perms = mk(2, "Permissões");
+        let created = mk(0, tr("Criado"));
+        let modified = mk(1, tr("Modificado"));
+        let perms = mk(2, tr("Permissões"));
         perms.add_css_class("mono");
-        let owner = mk(3, "Dono");
-        let k = gtk::Label::builder().label("Etiquetas").xalign(0.0).build();
+        let owner = mk(3, tr("Dono"));
+        let k = gtk::Label::builder()
+            .label(tr("Etiquetas"))
+            .xalign(0.0)
+            .build();
         k.add_css_class("sub");
         let tag_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let tag_dot = Canvas::new(9, 9);
@@ -431,10 +435,10 @@ impl InfoPanel {
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         buttons.set_halign(gtk::Align::Center);
         let open_with = gtk::MenuButton::builder()
-            .child(&gtk::Label::new(Some("Abrir com…")))
+            .child(&gtk::Label::new(Some(tr("Abrir com…"))))
             .build();
         open_with.add_css_class("pill-button");
-        let term = gtk::Button::with_label("Abrir terminal aqui");
+        let term = gtk::Button::with_label(tr("Abrir terminal aqui"));
         term.add_css_class("pill-button");
         buttons.append(&open_with);
         buttons.append(&term);
@@ -488,7 +492,8 @@ impl InfoPanel {
             .set_text(&format!("{} · {}", item.kind(), fmt_size(item.size())));
         match theme::tag_color(item.tag()) {
             Some(c) => {
-                self.tag.set_text(theme::TAGS[(item.tag() - 1) as usize].0);
+                self.tag
+                    .set_text(tr(theme::TAGS[(item.tag() - 1) as usize].0));
                 self.tag_dot.set_draw(move |_, s, w, h| {
                     crate::widgets::file_tile::dot(s, w / 2.0, h / 2.0, 4.5, &c)
                 });

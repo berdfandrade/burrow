@@ -3,6 +3,7 @@
 //! Mostra texto, markdown (convertido para Pango markup) e imagens.
 
 use crate::anim::{self, Chan};
+use crate::i18n::{tr, trf};
 use crate::icons;
 use crate::model::{thumbnails::Pixels, FileItem};
 use crate::theme;
@@ -58,14 +59,14 @@ impl QuickLook {
 
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         head.add_css_class("ql-head");
-        let close = icon_button(icons::CLOSE, "Fechar prévia (Espaço)");
-        let full = icon_button(icons::FULLSCREEN, "Tela cheia");
+        let close = icon_button(icons::CLOSE, tr("Fechar prévia (Espaço)"));
+        let full = icon_button(icons::FULLSCREEN, tr("Tela cheia"));
         let title = gtk::Label::builder()
             .hexpand(true)
             .ellipsize(gtk::pango::EllipsizeMode::Middle)
             .build();
         title.add_css_class("ql-title");
-        let open_btn = gtk::Button::with_label("Abrir");
+        let open_btn = gtk::Button::with_label(tr("Abrir"));
         open_btn.add_css_class("pill-button");
         open_btn.set_valign(gtk::Align::Center);
         head.append(&close);
@@ -156,7 +157,7 @@ impl QuickLook {
                 s.append_node(icons::page(c, 110.0, &icons::badge_for(&item.name())));
             }
             s.restore();
-            let layout = c.create_pango_layout(Some("Sem prévia para este tipo de arquivo"));
+            let layout = c.create_pango_layout(Some(tr("Sem prévia para este tipo de arquivo")));
             let (_, lr) = layout.pixel_extents();
             s.translate(&graphene::Point::new(
                 (w - lr.width() as f32) / 2.0,
@@ -278,15 +279,16 @@ impl QuickLook {
         } else {
             format!(" · {}", super::fmt_size(item.size()))
         };
-        i.footer.set_text(&format!(
-            "{kind}{size} · ← → para navegar, espaço para fechar"
+        i.footer.set_text(&trf(
+            "{}{} · ← → para navegar, espaço para fechar",
+            &[&kind, &size],
         ));
         // Tipo genérico (arquivo sem extensão): examina o conteúdo antes.
         if item.type_is_generic() {
             // Painel em branco (sem piscar "sem prévia") até a resposta.
             i.text.buffer().set_text("");
             i.stack.set_visible_child_name("text");
-            i.open_btn.set_label("Abrir");
+            i.open_btn.set_label(tr("Abrir"));
             let (this, item) = (self.clone(), item.clone());
             glib::spawn_future_local(async move {
                 let ct = item.resolve_type().await;
@@ -304,8 +306,8 @@ impl QuickLook {
         let i = &self.inner;
         let app = gio::AppInfo::default_for_type(&ct, false);
         i.open_btn.set_label(&match &app {
-            Some(a) => format!("Abrir com {}", a.name()),
-            None => "Abrir".into(),
+            Some(a) => trf("Abrir com {}", &[&a.name()]),
+            None => tr("Abrir").into(),
         });
         i.open_btn.set_visible(!item.is_dir());
 

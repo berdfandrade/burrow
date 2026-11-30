@@ -1,6 +1,7 @@
 //! `FileItem`: um arquivo da listagem. Campos simples em `Cell`/`RefCell`;
 //! quem desenha escuta o sinal `changed` (renomeado, etiqueta, miniatura…).
 
+use crate::i18n::tr;
 use crate::theme;
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use std::cell::{Cell, OnceCell, RefCell};
@@ -203,6 +204,7 @@ impl FileItem {
         if let Some(ct) = sniffed.filter(|ct| *ct != *imp.ctype.borrow()) {
             imp.ctype.replace(ct.to_string());
             imp.kind.replace(None);
+            self.notify("kind");
             self.notify_changed();
         }
         self.content_type()
@@ -211,7 +213,7 @@ impl FileItem {
     /// Descrição do tipo ("Imagem PNG", "Pasta"…), calculada sob demanda.
     pub fn kind(&self) -> String {
         if self.is_dir() {
-            return "Pasta".into();
+            return tr("Pasta").into();
         }
         self.imp()
             .kind
@@ -219,7 +221,7 @@ impl FileItem {
             .get_or_insert_with(|| {
                 let ct = self.imp().ctype.borrow();
                 if ct.is_empty() {
-                    "Documento".into()
+                    tr("Documento").into()
                 } else {
                     gio::content_type_get_description(&ct).to_string()
                 }

@@ -4,6 +4,7 @@
 
 use super::Canvas;
 use crate::anim::{self, Chan};
+use crate::i18n::tr;
 use crate::icons;
 use crate::theme;
 use gtk::{glib, graphene, gsk, prelude::*};
@@ -206,7 +207,7 @@ fn draw(i: &Inner, c: &Canvas, s: &gtk::Snapshot, w: f32, h: f32) {
                 &theme::rgba(if pal.dark { "#b89a63" } else { "#a8874e" }),
             );
             s.restore();
-            text(c, s, "Tão vazio que dá eco", cx, ground + 22.0, true);
+            text(c, s, tr("Tão vazio que dá eco"), cx, ground + 22.0, true);
         }
         State::NoAccess => {
             s.save();
@@ -216,7 +217,7 @@ fn draw(i: &Inner, c: &Canvas, s: &gtk::Snapshot, w: f32, h: f32) {
             text(
                 c,
                 s,
-                "Sem permissão para abrir esta pasta",
+                tr("Sem permissão para abrir esta pasta"),
                 cx,
                 cy + 40.0,
                 true,
@@ -229,7 +230,7 @@ fn draw(i: &Inner, c: &Canvas, s: &gtk::Snapshot, w: f32, h: f32) {
             s.translate(&graphene::Point::new(-24.0, -24.0));
             icons::stroke(s, icons::SEARCH, 48.0, &pal.sub, 1.8);
             s.restore();
-            text(c, s, "Nada por aqui… ainda", cx, cy + 40.0, true);
+            text(c, s, tr("Nada por aqui… ainda"), cx, cy + 40.0, true);
         }
     }
 }
