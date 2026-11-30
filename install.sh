@@ -35,3 +35,8 @@ sed "s|^Exec=burrow|Exec=$BIN|" data/io.github.Burrow.desktop > "$DESKTOP"
 chmod 644 "$DESKTOP"
 refresh
 echo "Burrow instalado: procure \"Burrow\" no menu de aplicativos."
+# O app é de instância única: uma janela antiga aberta continua com o
+# binário anterior, e abrir o atalho só a traz de volta.
+if pgrep -x burrow >/dev/null 2>&1; then
+    echo "Atenção: há um Burrow aberto com a versão anterior. Feche todas as janelas dele e abra de novo."
+fi
