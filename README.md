@@ -38,6 +38,27 @@ Compatível com GTK 4.14 / libadwaita 1.5 (Linux Mint 22, Ubuntu 24.04). X11 e W
 - As 14 animações do `CLAUDE.md`, só com transform/opacidade, interrompíveis e
   desligadas quando `gtk-enable-animations = false`.
 
+## Temas
+
+Menu **⋯ → Tema**: *Sistema* (segue claro/escuro do sistema), *Claro*, *Escuro*, *Areia*,
+*Floresta*, *Meia-noite* e os seus temas. **Tema → Pasta de temas…** abre
+`~/.config/burrow/themes/` com um exemplo (`oceano.theme`). Os arquivos são recarregados ao salvar.
+
+```ini
+name = Oceano
+base = escuro        # claro | escuro | auto
+accent = #3fb6c9     # cor de destaque sugerida
+win = #0f1b24        # qualquer token: win side side_border text sub div hover zebra
+folder_back = #2e8fb0 # seg seg_on seg_fg field footer footer_div path path_sep icon
+                     # icon_dim tb_hover side_sel side_hover col_path btn btn_border code
+                     # card card_head menu menu_border tile_sel page_bg page_border
+                     # page_line folder_back folder_front
+```
+
+Tokens que faltam vêm da base. Cores inválidas são ignoradas, com aviso no terminal.
+Menus, dicas, campos de texto e diálogos usam as cores do tema do Burrow, mesmo que o
+tema GTK do sistema use variáveis CSS que o GTK 4.14 não suporta.
+
 ## Atalhos
 
 | Tecla | Ação |
@@ -92,7 +113,8 @@ de ~32 MB de memória privada acima dessa base, e ~52 MB com 10.000 arquivos abe
 ## Diagnóstico
 
 `BURROW_SHOT=saida.png` renderiza a janela pelo GSK e fecha (`BURROW_SHOT_VIEW=list|columns|preview`).
-`BURROW_COLOR_SCHEME=light|dark` força o tema.
+`BURROW_COLOR_SCHEME=light|dark` força claro/escuro e `BURROW_THEME=<id>` força um tema, sem gravar no config.
+No modo de diagnóstico, o app roda como instância separada, mesmo com outro Burrow aberto.
 
 ## Limitações conhecidas
 

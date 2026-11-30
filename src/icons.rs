@@ -90,7 +90,7 @@ pub fn folder_back(w: f32) -> gsk::RenderNode {
         s.append_fill(
             &path(FOLDER_BACK),
             gsk::FillRule::Winding,
-            &theme::rgba("#4f8fe6"),
+            &theme::palette().folder_back,
         );
     })
 }
@@ -103,7 +103,7 @@ pub fn folder_front(w: f32) -> gsk::RenderNode {
         s.append_fill(
             &path(FOLDER_FRONT),
             gsk::FillRule::Winding,
-            &theme::rgba("#79aef2"),
+            &theme::palette().folder_front,
         );
     })
 }

@@ -10,6 +10,8 @@ pub struct Config {
     pub accent: String,
     pub show_hidden: bool,
     pub view: String,
+    /// Id do tema: `auto`, um embutido ou o nome de um arquivo `.theme`.
+    pub theme: String,
 }
 
 impl Default for Config {
@@ -18,6 +20,7 @@ impl Default for Config {
             accent: "#2f6fde".into(),
             show_hidden: false,
             view: "icons".into(),
+            theme: "auto".into(),
         }
     }
 }
@@ -45,9 +48,10 @@ pub fn get() -> Config {
                 if let Ok(text) = std::fs::read_to_string(path()) {
                     for line in text.lines() {
                         match line.split_once('=') {
-                            Some(("accent", v)) if ACCENTS.iter().any(|a| a.1 == v) => {
+                            Some(("accent", v)) if gtk::gdk::RGBA::parse(v).is_ok() => {
                                 cfg.accent = v.into()
                             }
+                            Some(("theme", v)) if is_theme_id(v) => cfg.theme = v.into(),
                             Some(("hidden", v)) => cfg.show_hidden = v == "true",
                             Some(("view", v)) if ["icons", "list", "columns"].contains(&v) => {
                                 cfg.view = v.into()
@@ -62,12 +66,20 @@ pub fn get() -> Config {
     })
 }
 
+/// Ids de tema seguros para virar nome de arquivo.
+pub fn is_theme_id(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
 pub fn update(f: impl FnOnce(&mut Config)) {
     let mut cfg = get();
     f(&mut cfg);
     let text = format!(
-        "accent={}\nhidden={}\nview={}\n",
-        cfg.accent, cfg.show_hidden, cfg.view
+        "accent={}\nhidden={}\nview={}\ntheme={}\n",
+        cfg.accent, cfg.show_hidden, cfg.view, cfg.theme
     );
     CONFIG.with(|c| *c.borrow_mut() = Some(cfg));
     let file = gio::File::for_path(path());

@@ -16,6 +16,16 @@ window.burrow.maximized, window.burrow.fullscreen, window.burrow.tiled {
   box-shadow: none;
 }
 window.burrow .root { border-radius: 12px; background-color: @b_win; }
+/* Barra de título vazia (só habilita a CSD): o tema do sistema não deve
+   dar altura nem fundo a ela. */
+window.burrow > .titlebar, window.burrow > headerbar {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
 window.burrow.maximized .root, window.burrow.fullscreen .root, window.burrow.tiled .root { border-radius: 0; }
 
 /* ------------------------------------------------------------ barra lateral */
@@ -93,6 +103,14 @@ label.place-title { font-size: 14px; font-weight: 600; margin-left: 6px; }
   color: @b_sub;
 }
 .search:focus-within { box-shadow: 0 0 0 2px alpha(@b_accent, .35); }
+.search.collapsed {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+}
+.search.collapsed:hover { background-color: @b_tb_hover; color: @b_icon; }
+.search.collapsed > .icon { margin: 0 8px; }
 text.search-text { background: none; color: @b_text; min-height: 30px; }
 text.search-text placeholder { color: @b_sub; }
 
@@ -266,3 +284,70 @@ label.ql-footer {
 popover.rename-pop entry.error { box-shadow: 0 0 0 2px #d4483b; }
 button.flat-row { background: none; box-shadow: none; border: none; padding: 4px 10px; border-radius: 6px; }
 button.flat-row:hover { background-color: @b_hover; }
+
+/* ------------------------------------------------- widgets do tema do sistema
+   Temas GTK que usam variáveis CSS (ex.: var(--popover-bg-color)) deixam
+   popovers, menus e dicas transparentes no GTK 4.14. Tudo que o Burrow usa
+   recebe as cores do tema do Burrow aqui. */
+popover > contents,
+popover.menu > contents {
+  background-color: @b_menu;
+  color: @b_text;
+  border: 1px solid @b_menu_border;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .28);
+  padding: 6px;
+}
+popover > arrow { background-color: @b_menu; border: 1px solid @b_menu_border; }
+popover.menu modelbutton {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: @b_text;
+  background: none;
+}
+popover.menu modelbutton:hover,
+popover.menu modelbutton:selected { background-color: @b_accent; color: #ffffff; }
+popover.menu modelbutton:disabled { color: @b_icon_dim; }
+popover.menu modelbutton check,
+popover.menu modelbutton radio { color: inherit; background: none; border-color: currentColor; }
+popover.menu separator { background-color: @b_div; min-height: 1px; margin: 4px 6px; }
+popover.menu label.title { color: @b_sub; font-size: 11px; font-weight: 600; }
+popover.menu arrow.left, popover.menu arrow.right { color: inherit; }
+
+tooltip {
+  background-color: @b_menu;
+  color: @b_text;
+  border: 1px solid @b_menu_border;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .2);
+}
+tooltip > box { padding: 4px 8px; }
+
+window.burrow entry,
+popover entry {
+  background-color: @b_field;
+  color: @b_text;
+  border: 1px solid @b_btn_border;
+  border-radius: 7px;
+  box-shadow: none;
+  min-height: 28px;
+  padding: 0 8px;
+}
+window.burrow entry:focus-within,
+popover entry:focus-within { border-color: @b_accent; box-shadow: 0 0 0 2px alpha(@b_accent, .3); }
+text selection, label selection { background-color: alpha(@b_accent, .35); color: inherit; }
+
+window.dialog.message, window.dialog.message > contents {
+  background-color: @b_card;
+  color: @b_text;
+  border-radius: 12px;
+}
+window.dialog.message .dialog-action-area button, window.dialog.message button {
+  background-color: @b_btn;
+  color: @b_text;
+  border: 1px solid @b_btn_border;
+  border-radius: 7px;
+  box-shadow: none;
+}
+window.dialog.message button:hover { background-color: @b_hover; }

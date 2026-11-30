@@ -70,6 +70,9 @@ pub struct Inner {
     fwd_btn: gtk::Button,
     view_btns: Vec<(View, gtk::ToggleButton)>,
     search: gtk::Text,
+    search_box: gtk::Box,
+    search_rev: gtk::Revealer,
+    more: gtk::MenuButton,
     stack: gtk::Stack,
     grid: gtk::GridView,
     list: gtk::ColumnView,
@@ -195,6 +198,14 @@ impl Win {
             let Some(win) = w.upgrade() else { return };
             match step.as_str() {
                 "list" => win.set_view(View::List, false),
+                "menu" => {
+                    win.set_view(View::Icons, false);
+                    win.0.more.popup();
+                }
+                "search" => {
+                    win.set_view(View::Icons, false);
+                    win.expand_search();
+                }
                 "columns" => {
                     win.set_view(View::Columns, false);
                     if let Ok(deep) = std::env::var("BURROW_SHOT_PATH") {
@@ -224,7 +235,10 @@ impl Win {
                 }
                 _ => win.set_view(View::Icons, false),
             }
-            glib::timeout_add_local_once(std::time::Duration::from_millis(900), move || {
+            // "menu": popovers são superfícies próprias; deixa a janela
+            // aberta para uma captura de tela externa.
+            let delay = 900;
+            glib::timeout_add_local_once(std::time::Duration::from_millis(delay), move || {
                 let Some(win) = w.upgrade() else { return };
                 let wnd = &win.0.window;
                 let paintable = gtk::WidgetPaintable::new(Some(wnd));
@@ -234,6 +248,16 @@ impl Win {
                 if let (Some(node), Some(renderer)) = (snap.to_node(), wnd.renderer()) {
                     let tex = renderer.render_texture(node, None);
                     let _ = tex.save_to_png(&path);
+                }
+                if let Some(pop) = win.0.more.popover().filter(|p| p.is_visible()) {
+                    let pp = gtk::WidgetPaintable::new(Some(&pop));
+                    let snap = gtk::Snapshot::new();
+                    pp.snapshot(&snap, pop.width() as f64, pop.height() as f64);
+                    if let (Some(node), Some(r)) = (snap.to_node(), pop.renderer()) {
+                        let _ = r
+                            .render_texture(node, None)
+                            .save_to_png(path.replace(".png", "-menu.png"));
+                    }
                 }
                 wnd.close();
             });
@@ -366,6 +390,23 @@ impl Win {
             }
         });
 
+        let click = gtk::GestureClick::new();
+        let w = self.weak();
+        click.connect_pressed(move |_, _, _, _| {
+            if let Some(win) = w.upgrade() {
+                win.expand_search();
+            }
+        });
+        i.search_box.add_controller(click);
+        let focus = gtk::EventControllerFocus::new();
+        let w = self.weak();
+        focus.connect_leave(move |_| {
+            if let Some(win) = w.upgrade() {
+                win.collapse_search();
+            }
+        });
+        i.search.add_controller(focus);
+
         self.install_actions();
         self.install_keys();
     }
@@ -441,6 +482,36 @@ impl Win {
             }
         });
         group.add_action(&accent);
+
+        let theme_action = gio::SimpleAction::new_stateful(
+            "theme",
+            Some(glib::VariantTy::STRING),
+            &config::get().theme.to_variant(),
+        );
+        let acc = accent.clone();
+        theme_action.connect_activate(move |a, p| {
+            let Some(id) = p.and_then(|p| p.get::<String>()) else {
+                return;
+            };
+            theme::set_theme(&id);
+            a.set_state(&id.to_variant());
+            acc.set_state(&config::get().accent.to_variant());
+        });
+        group.add_action(&theme_action);
+
+        let open_themes = gio::SimpleAction::new("open-themes", None);
+        let w = self.weak();
+        open_themes.connect_activate(move |_, _| {
+            let w = w.clone();
+            glib::spawn_future_local(async move {
+                let dir = theme::ensure_themes_dir().await;
+                if let Some(win) = w.upgrade() {
+                    win.navigate(&dir, true);
+                    win.flash("Edite ou copie um .theme aqui — o Burrow recarrega ao salvar");
+                }
+            });
+        });
+        group.add_action(&open_themes);
 
         let tag = gio::SimpleAction::new("tag", Some(glib::VariantTy::BYTE));
         let w = self.weak();
@@ -531,10 +602,11 @@ impl Win {
             gdk::Key::Escape if editing && i.search.has_focus() => {
                 i.search.set_text("");
                 self.focus_view();
+                self.collapse_search();
                 return Stop;
             }
             gdk::Key::f if ctrl => {
-                i.search.grab_focus();
+                self.expand_search();
                 return Stop;
             }
             gdk::Key::l if ctrl => {
@@ -587,6 +659,25 @@ impl Win {
             }
         }
         Stop
+    }
+
+    fn expand_search(&self) {
+        let i = &self.0;
+        i.search_box.remove_css_class("collapsed");
+        i.search_rev.set_visible(true);
+        i.search_rev.set_reveal_child(true);
+        i.search.grab_focus();
+    }
+
+    /// Recolhe a busca se estiver vazia.
+    fn collapse_search(&self) {
+        let i = &self.0;
+        if !i.search.text().is_empty() {
+            return;
+        }
+        i.search_rev.set_reveal_child(false);
+        i.search_rev.set_visible(false);
+        i.search_box.add_css_class("collapsed");
     }
 
     fn typeahead(&self, c: char) {
@@ -716,6 +807,9 @@ impl Win {
             .set_placeholder_text(Some(&format!("Buscar em {title}")));
         if !i.search.text().is_empty() {
             i.search.set_text("");
+        }
+        if !i.search.has_focus() {
+            self.collapse_search();
         }
         if i.tag_filter.get() != 0 {
             i.tag_filter.set(0);
@@ -1519,7 +1613,7 @@ impl Win {
             for it in &items {
                 if let Some((_, r)) = win.tile_center(it) {
                     let color = if it.is_dir() {
-                        theme::rgba("#79aef2")
+                        theme::palette().folder_front
                     } else {
                         theme::rgba(icons::badge_for(&it.name()).color)
                     };
@@ -1800,6 +1894,27 @@ fn more_menu(with_paste: bool) -> gio::Menu {
         accents.append(Some(name), Some(&format!("win.accent('{hex}')")));
     }
     s2.append_submenu(Some("Cor de destaque"), &accents);
+    let themes = gio::Menu::new();
+    let builtin = gio::Menu::new();
+    let user = gio::Menu::new();
+    for t in theme::themes() {
+        let target = if t.user { &user } else { &builtin };
+        target.append(
+            Some(&t.name),
+            Some(&gio::Action::print_detailed_name(
+                "win.theme",
+                Some(&t.id.to_variant()),
+            )),
+        );
+    }
+    themes.append_section(None, &builtin);
+    if user.n_items() > 0 {
+        themes.append_section(Some("Meus temas"), &user);
+    }
+    let manage = gio::Menu::new();
+    manage.append(Some("Pasta de temas…"), Some("win.open-themes"));
+    themes.append_section(None, &manage);
+    s2.append_submenu(Some("Tema"), &themes);
     menu.append_section(None, &s2);
     menu
 }
@@ -1871,19 +1986,24 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
 
     let search = gtk::Text::builder()
         .placeholder_text("Buscar")
-        .hexpand(true)
+        .width_chars(14)
         .build();
     search.add_css_class("search-text");
+    // Busca recolhida num quadrado com a lupa; expande ao clicar/Ctrl+F.
+    // Crossfade (não slide): o tamanho muda de uma vez, sem relayout por quadro.
+    let search_rev = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::Crossfade)
+        .transition_duration(120)
+        .child(&search)
+        .reveal_child(false)
+        .build();
     let search_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     search_box.add_css_class("search");
+    search_box.add_css_class("collapsed");
+    search_box.set_tooltip_text(Some("Buscar (Ctrl+F)"));
+    search_box.append(&search_rev);
     search_box.append(&Canvas::icon(icons::SEARCH, 14, 2.0));
-    search_box.append(&search);
-    let click = gtk::GestureClick::new();
-    let s = search.clone();
-    click.connect_pressed(move |_, _, _, _| {
-        s.grab_focus();
-    });
-    search_box.add_controller(click);
+    search_rev.set_visible(false);
 
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     controls.add_css_class("window-controls");
@@ -1928,6 +2048,8 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
         search_box.upcast_ref(),
         controls.upcast_ref(),
     ] {
+        // Itens centralizados: sem isso botões e busca esticam até 52 px.
+        w.set_valign(gtk::Align::Center);
         header.append(w);
     }
     let handle = gtk::WindowHandle::builder().child(&header).build();
@@ -2014,6 +2136,12 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
     window.set_child(Some(&root));
 
     more.set_menu_model(Some(&more_menu(false)));
+    let m = more.downgrade();
+    theme::connect_list_changed(move || {
+        if let Some(m) = m.upgrade() {
+            m.set_menu_model(Some(&more_menu(false)));
+        }
+    });
 
     let view_btns = vec![
         (View::Icons, b_icons),
@@ -2029,6 +2157,9 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
         fwd_btn,
         view_btns,
         search,
+        search_box,
+        search_rev,
+        more,
         stack,
         grid,
         list,
