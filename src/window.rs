@@ -167,6 +167,7 @@ impl Win {
     pub fn new(app: &gtk::Application, initial: Option<gio::File>) -> Self {
         tags::init();
         let cfg = config::get();
+        file_tile::set_zoom(cfg.zoom);
         let inner = Rc::new_cyclic(|weak: &Weak<Inner>| build(app, WeakWin(weak.clone()), &cfg));
         let win = Win(inner);
         // O estado vive enquanto a janela viver: o closure (dono de uma
@@ -197,7 +198,6 @@ impl Win {
         glib::timeout_add_local_once(std::time::Duration::from_millis(900), move || {
             let Some(win) = w.upgrade() else { return };
             match step.as_str() {
-                "list" => win.set_view(View::List, false),
                 "menu" => {
                     win.set_view(View::Icons, false);
                     win.0.more.popup();
@@ -205,6 +205,33 @@ impl Win {
                 "search" => {
                     win.set_view(View::Icons, false);
                     win.expand_search();
+                }
+                "zoom" => {
+                    win.set_view(View::Icons, false);
+                    let w2 = win.weak();
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(300),
+                        move || {
+                            if let Some(win) = w2.upgrade() {
+                                win.step_zoom(2);
+                            }
+                        },
+                    );
+                }
+                "context" => {
+                    win.set_view(View::Icons, false);
+                    let w2 = win.weak();
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(300),
+                        move || {
+                            let Some(win) = w2.upgrade() else { return };
+                            if let Some(t) =
+                                live_tiles().into_iter().find(|t| t.mode() == Mode::Grid)
+                            {
+                                win.context_menu(&t, 0, 40.0, 40.0);
+                            }
+                        },
+                    );
                 }
                 "columns" => {
                     win.set_view(View::Columns, false);
@@ -233,10 +260,33 @@ impl Win {
                         win.toggle_preview();
                     }
                 }
-                _ => win.set_view(View::Icons, false),
+                "list" => {
+                    win.set_view(View::List, false);
+                    win.shot_select();
+                }
+                _ => {
+                    win.set_view(View::Icons, false);
+                    win.shot_select();
+                }
             }
             // "menu": popovers são superfícies próprias; deixa a janela
             // aberta para uma captura de tela externa.
+            // Print estável: ignora o hover do ponteiro real sobre a janela
+            // (limpo um pouco antes, para o estilo ser recalculado).
+            fn clear_hover(w: &gtk::Widget) {
+                w.unset_state_flags(gtk::StateFlags::PRELIGHT);
+                let mut c = w.first_child();
+                while let Some(x) = c {
+                    clear_hover(&x);
+                    c = x.next_sibling();
+                }
+            }
+            let w3 = w.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
+                if let Some(win) = w3.upgrade() {
+                    clear_hover(win.0.window.upcast_ref());
+                }
+            });
             let delay = 900;
             glib::timeout_add_local_once(std::time::Duration::from_millis(delay), move || {
                 let Some(win) = w.upgrade() else { return };
@@ -249,7 +299,19 @@ impl Win {
                     let tex = renderer.render_texture(node, None);
                     let _ = tex.save_to_png(&path);
                 }
-                if let Some(pop) = win.0.more.popover().filter(|p| p.is_visible()) {
+                // Menu "mais" ou o menu de contexto de um item (filho do tile).
+                let ctx_pop = Some(win.0.root.clone()).into_iter().find_map(|t| {
+                    let mut c = t.first_child();
+                    while let Some(w) = c {
+                        if let Ok(p) = w.clone().downcast::<gtk::Popover>() {
+                            return Some(p);
+                        }
+                        c = w.next_sibling();
+                    }
+                    None
+                });
+                let open_pop = win.0.more.popover().filter(|p| p.is_visible()).or(ctx_pop);
+                if let Some(pop) = open_pop.filter(|p| p.is_visible()) {
                     let pp = gtk::WidgetPaintable::new(Some(&pop));
                     let snap = gtk::Snapshot::new();
                     pp.snapshot(&snap, pop.width() as f64, pop.height() as f64);
@@ -258,9 +320,29 @@ impl Win {
                             .render_texture(node, None)
                             .save_to_png(path.replace(".png", "-menu.png"));
                     }
+                    pop.popdown();
                 }
-                wnd.close();
+                let wnd = wnd.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+                    wnd.close()
+                });
             });
+        });
+    }
+
+    /// Diagnóstico: seleciona `BURROW_SHOT_INDEX` quando a pasta carregar.
+    fn shot_select(&self) {
+        let Some(n) = std::env::var("BURROW_SHOT_INDEX")
+            .ok()
+            .and_then(|s| s.parse::<u32>().ok())
+        else {
+            return;
+        };
+        let w = self.weak();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+            if let Some(win) = w.upgrade() {
+                win.select_position(n);
+            }
         });
     }
 
@@ -389,6 +471,31 @@ impl Win {
                 win.redraw_all();
             }
         });
+
+        // Ctrl+scroll na grade: zoom dos ícones. Rolagens finas (touchpad)
+        // são acumuladas até um "dente" inteiro.
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let acc = std::rc::Rc::new(Cell::new(0.0f64));
+        let w = self.weak();
+        scroll.connect_scroll(move |c, _, dy| {
+            if !c
+                .current_event_state()
+                .contains(gdk::ModifierType::CONTROL_MASK)
+            {
+                return glib::Propagation::Proceed;
+            }
+            let Some(win) = w.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            acc.set(acc.get() + dy);
+            if acc.get().abs() >= 1.0 {
+                win.step_zoom(if acc.get() < 0.0 { 1 } else { -1 });
+                acc.set(0.0);
+            }
+            glib::Propagation::Stop
+        });
+        i.grid.add_controller(scroll);
 
         let click = gtk::GestureClick::new();
         let w = self.weak();
@@ -621,6 +728,9 @@ impl Win {
             gdk::Key::_2 if ctrl => self.set_view(View::List, true),
             gdk::Key::_3 if ctrl => self.set_view(View::Columns, true),
             gdk::Key::_4 if ctrl => self.toggle_preview(),
+            gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add if ctrl => self.step_zoom(1),
+            gdk::Key::minus | gdk::Key::KP_Subtract if ctrl => self.step_zoom(-1),
+            gdk::Key::_0 | gdk::Key::KP_0 if ctrl => self.set_zoom(1.0),
             gdk::Key::N | gdk::Key::n if ctrl && shift => self.new_folder(),
             gdk::Key::Left if alt => self.go_back(),
             gdk::Key::Right if alt => self.go_forward(),
@@ -659,6 +769,28 @@ impl Win {
             }
         }
         Stop
+    }
+
+    /// Avança `dir` níveis de zoom da grade (Ctrl+scroll, Ctrl+/-).
+    fn step_zoom(&self, dir: i32) {
+        let levels = file_tile::ZOOM_LEVELS;
+        let cur = levels
+            .iter()
+            .position(|z| (z - file_tile::zoom()).abs() < 1e-3)
+            .unwrap_or(1) as i32;
+        let next = (cur + dir).clamp(0, levels.len() as i32 - 1) as usize;
+        self.set_zoom(levels[next]);
+    }
+
+    fn set_zoom(&self, z: f32) {
+        if self.0.view.get() != View::Icons {
+            self.set_view(View::Icons, true);
+        }
+        if file_tile::set_zoom(z) {
+            let z = file_tile::zoom();
+            config::update(|c| c.zoom = z);
+            self.flash(&format!("Ícones em {}%", (z * 100.0).round()));
+        }
     }
 
     fn expand_search(&self) {
@@ -1064,6 +1196,11 @@ impl Win {
                 i.columns.show(&l);
             }
         }
+        // A visualização antiga sumiu com o foco; sem isso ele cai numa linha
+        // da barra lateral, que a ListBox então seleciona.
+        if !i.search.has_focus() {
+            self.focus_view();
+        }
         self.refresh_empty();
         self.refresh_status();
         if old.is_empty() || v == View::Columns || !crate::anim::enabled() {
@@ -1340,15 +1477,54 @@ impl Win {
             s5.append(Some("Abrir terminal aqui"), Some("win.terminal-at"));
             menu.append_section(None, &s5);
         }
-        popup_menu(&menu, tile.upcast_ref(), x, y);
+        self.popup_menu(&menu, tile.upcast_ref(), x, y);
     }
 
     pub fn background_menu(&self, anchor: &gtk::Widget, x: f64, y: f64) {
         self.0.sel.unselect_all();
-        popup_menu(&more_menu(true), anchor, x, y);
+        self.popup_menu(&more_menu(true), anchor, x, y);
     }
 
     // ---------------------------------------------------------- operações
+
+    /// Mostra `pop` apontando para `rect` (em coordenadas de `anchor`), mas
+    /// pendurado na raiz da janela: dentro de uma GridView/ColumnView o
+    /// popover herdaria estilos das views e morreria com o tile reciclado.
+    fn show_popover(
+        &self,
+        pop: &impl IsA<gtk::Popover>,
+        anchor: &gtk::Widget,
+        rect: graphene::Rect,
+    ) {
+        let root = &self.0.root;
+        let origin = anchor
+            .compute_point(root, &graphene::Point::new(rect.x(), rect.y()))
+            .unwrap_or_else(|| graphene::Point::new(rect.x(), rect.y()));
+        let pop = pop.as_ref();
+        pop.set_parent(root);
+        pop.set_pointing_to(Some(&gdk::Rectangle::new(
+            origin.x() as i32,
+            origin.y() as i32,
+            rect.width().max(1.0) as i32,
+            rect.height().max(1.0) as i32,
+        )));
+        pop.connect_closed(|p| {
+            let p = p.clone();
+            glib::idle_add_local_once(move || p.unparent());
+        });
+        pop.popup();
+    }
+
+    fn popup_menu(&self, menu: &gio::Menu, anchor: &gtk::Widget, x: f64, y: f64) {
+        let pop = gtk::PopoverMenu::from_model(Some(menu));
+        pop.set_has_arrow(false);
+        pop.set_halign(gtk::Align::Start);
+        self.show_popover(
+            &pop,
+            anchor,
+            graphene::Rect::new(x as f32, y as f32, 1.0, 1.0),
+        );
+    }
 
     fn progress_cb(&self) -> file_ops::Progress {
         let p = self.0.progress.clone();
@@ -1722,12 +1898,7 @@ impl Win {
         let item = item.clone();
         let (anchor, rect): (gtk::Widget, graphene::Rect) = match tile_for(&item) {
             Some(t) => {
-                let (w, h) = (t.width() as f32, t.height() as f32);
-                let r = if t.mode() == Mode::Grid {
-                    graphene::Rect::new(0.0, 80.0, w, 18.0)
-                } else {
-                    graphene::Rect::new(26.0, 0.0, (w - 26.0).max(10.0), h)
-                };
+                let r = t.label_rect();
                 (t.upcast(), r)
             }
             None => {
@@ -1745,18 +1916,7 @@ impl Win {
             .position(gtk::PositionType::Bottom)
             .build();
         pop.add_css_class("rename-pop");
-        pop.set_parent(&anchor);
-        pop.set_pointing_to(Some(&gdk::Rectangle::new(
-            rect.x() as i32,
-            rect.y() as i32,
-            rect.width() as i32,
-            rect.height() as i32,
-        )));
-        pop.connect_closed(|p| {
-            let p = p.clone();
-            glib::idle_add_local_once(move || p.unparent());
-        });
-        pop.popup();
+        self.show_popover(&pop, &anchor, rect);
         entry.grab_focus();
         let name = item.name();
         let stem = if item.is_dir() {
@@ -1917,19 +2077,6 @@ fn more_menu(with_paste: bool) -> gio::Menu {
     s2.append_submenu(Some("Tema"), &themes);
     menu.append_section(None, &s2);
     menu
-}
-
-fn popup_menu(menu: &gio::Menu, anchor: &gtk::Widget, x: f64, y: f64) {
-    let pop = gtk::PopoverMenu::from_model(Some(menu));
-    pop.set_has_arrow(false);
-    pop.set_halign(gtk::Align::Start);
-    pop.set_parent(anchor);
-    pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-    pop.connect_closed(|p| {
-        let p = p.clone();
-        glib::idle_add_local_once(move || p.unparent());
-    });
-    pop.popup();
 }
 
 // ---------------------------------------------------------------- layout

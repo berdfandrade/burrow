@@ -147,10 +147,25 @@ pub fn page(widget: &impl IsA<gtk::Widget>, w: f32, badge: &Badge) -> gsk::Rende
         s.pop();
         s.append_border(&rr, &[1.0; 4], &[pal.page_border; 4]);
         // Linhas de "texto" na folha (só em tamanhos grandes).
+        // Selo: calculado antes para as linhas pararem acima dele.
+        let font_px = if w >= 60.0 {
+            12.0 * (w / 92.0).max(1.0)
+        } else {
+            9.0
+        };
+        let bh = font_px * 1.25 + 4.0 * k.min(1.5);
+        let badge_top = if badge.label.is_empty() {
+            h
+        } else {
+            h - 7.0 * k - bh
+        };
         if w >= 60.0 {
             for (i, f) in [1.0f32, 0.7, 0.85, 0.55].iter().enumerate() {
                 let lw = (w - 12.0 * k - 18.0 * k) * f;
                 let y = 22.0 * k + i as f32 * 9.0 * k;
+                if y + 3.0 * k > badge_top - 3.0 * k {
+                    break;
+                }
                 let lr = graphene::Rect::new(12.0 * k, y, lw, 3.0 * k);
                 s.push_rounded_clip(&gsk::RoundedRect::from_rect(lr, 1.5 * k));
                 s.append_color(&pal.page_line, &lr);
@@ -158,12 +173,6 @@ pub fn page(widget: &impl IsA<gtk::Widget>, w: f32, badge: &Badge) -> gsk::Rende
             }
         }
         if !badge.label.is_empty() {
-            let font_px = if w >= 60.0 {
-                12.0 * (w / 92.0).max(1.0)
-            } else {
-                9.0
-            };
-            let bh = font_px * 1.25 + 4.0 * k.min(1.5);
             let inset = 4.0 * k;
             let bottom = 7.0 * k;
             let br = graphene::Rect::new(inset, h - bottom - bh, w - inset * 2.0, bh);

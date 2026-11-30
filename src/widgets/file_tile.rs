@@ -18,21 +18,83 @@ pub enum Mode {
     Column,
 }
 
-// Geometria da grade (do design): célula ~112, caixa do ícone 76×66.
-pub const GRID_W: i32 = 112;
-pub const GRID_H: i32 = 128;
+// Geometria da grade no zoom 100% (do design): célula 112, caixa do ícone
+// 76×66, pasta de 64 px. O zoom (Ctrl+scroll) escala a caixa e a célula;
+// o rótulo mantém o tamanho da fonte.
 const BOX_W: f32 = 76.0;
 const BOX_H: f32 = 66.0;
 const BOX_TOP: f32 = 6.0;
-const LABEL_Y: f32 = 80.0;
-const LABEL_W: f32 = 104.0;
 const FOLDER_W: f32 = 64.0;
 const PAGE_W: f32 = 44.0;
+
+pub const ZOOM_LEVELS: [f32; 6] = [0.75, 1.0, 1.25, 1.5, 2.0, 2.5];
+
+struct Geo {
+    w: f32,
+    h: f32,
+    box_w: f32,
+    box_h: f32,
+    label_y: f32,
+    label_w: f32,
+}
+
+fn geo() -> Geo {
+    let z = zoom();
+    let (box_w, box_h) = ((BOX_W * z).round(), (BOX_H * z).round());
+    let w = box_w + 36.0;
+    let label_y = BOX_TOP + box_h + 8.0;
+    Geo {
+        w,
+        h: label_y + 48.0,
+        box_w,
+        box_h,
+        label_y,
+        label_w: w - 8.0,
+    }
+}
 
 thread_local! {
     static LIVE: RefCell<Vec<glib::WeakRef<FileTile>>> = const { RefCell::new(Vec::new()) };
     /// Até quando (ms) itens recém-vinculados entram em cascata.
     static ENTRANCE_UNTIL: Cell<i64> = const { Cell::new(0) };
+    static ZOOM: Cell<f32> = const { Cell::new(1.0) };
+}
+
+pub fn zoom() -> f32 {
+    ZOOM.with(Cell::get)
+}
+
+/// Muda o zoom da grade; redimensiona os tiles vivos e pede miniaturas
+/// maiores se preciso. Devolve `false` se nada mudou.
+pub fn set_zoom(z: f32) -> bool {
+    let z = ZOOM_LEVELS
+        .iter()
+        .copied()
+        .min_by(|a, b| (a - z).abs().total_cmp(&(b - z).abs()))
+        .unwrap_or(1.0);
+    if (ZOOM.with(|c| c.replace(z)) - z).abs() < 1e-3 {
+        return false;
+    }
+    LIVE.with(|l| {
+        for t in l.borrow().iter().filter_map(|w| w.upgrade()) {
+            if t.mode() != Mode::Grid {
+                continue;
+            }
+            t.imp().layout.replace(None);
+            t.queue_resize();
+            if let Some(item) = t.item() {
+                let want = t.thumb_size();
+                if item
+                    .thumb()
+                    .is_some_and(|tex| tex.width().max(tex.height()) < want)
+                {
+                    item.set_thumb_state(crate::model::file_item::THUMB_NONE);
+                }
+                thumbnails::request(&item, want);
+            }
+        }
+    });
+    true
 }
 
 /// Liga a cascata de entrada para os próximos binds (ao abrir uma pasta).
@@ -143,8 +205,14 @@ mod imp {
         fn measure(&self, o: gtk::Orientation, _for: i32) -> (i32, i32, i32, i32) {
             let horiz = o == gtk::Orientation::Horizontal;
             match (self.mode.get(), horiz) {
-                (Mode::Grid, true) => (GRID_W, GRID_W, -1, -1),
-                (Mode::Grid, false) => (GRID_H, GRID_H, -1, -1),
+                (Mode::Grid, true) => {
+                    let w = geo().w as i32;
+                    (w, w, -1, -1)
+                }
+                (Mode::Grid, false) => {
+                    let h = geo().h as i32;
+                    (h, h, -1, -1)
+                }
                 (_, true) => (40, 220, -1, -1),
                 (Mode::Row, false) => (24, 24, -1, -1),
                 (_, false) => (26, 26, -1, -1),
@@ -223,7 +291,7 @@ impl FileTile {
         }
 
         if self.mode() == Mode::Grid {
-            thumbnails::request(item, (FOLDER_W as i32) * self.scale_factor());
+            thumbnails::request(item, self.thumb_size());
         }
 
         match item.take_birth() {
@@ -361,12 +429,29 @@ impl FileTile {
         self.queue_draw();
     }
 
+    /// Lado (px de dispositivo) das miniaturas para o zoom atual.
+    fn thumb_size(&self) -> i32 {
+        (FOLDER_W * zoom()).round() as i32 * self.scale_factor()
+    }
+
+    /// Área do rótulo (para ancorar o campo de renomear).
+    pub fn label_rect(&self) -> graphene::Rect {
+        let (w, h) = (self.width() as f32, self.height() as f32);
+        match self.mode() {
+            Mode::Grid => graphene::Rect::new(0.0, geo().label_y, w, 18.0),
+            _ => graphene::Rect::new(26.0, 0.0, (w - 26.0).max(10.0), h),
+        }
+    }
+
     /// Retângulo do ícone, em coordenadas do próprio tile.
     pub fn icon_rect(&self) -> graphene::Rect {
         let w = self.width() as f32;
         let h = self.height() as f32;
         match self.mode() {
-            Mode::Grid => graphene::Rect::new((w - BOX_W) / 2.0, BOX_TOP, BOX_W, BOX_H),
+            Mode::Grid => {
+                let g = geo();
+                graphene::Rect::new(((w - g.box_w) / 2.0).round(), BOX_TOP, g.box_w, g.box_h)
+            }
             _ => graphene::Rect::new(0.0, (h - 16.0) / 2.0, 18.0, 16.0),
         }
     }
@@ -482,12 +567,13 @@ impl FileTile {
         // Rótulo em pílula
         let layout = self.grid_layout(item);
         let (_, lr) = layout.pixel_extents();
-        let x0 = ((w - LABEL_W) / 2.0 + 6.0).round();
+        let g = geo();
+        let x0 = ((w - g.label_w) / 2.0 + 6.0).round();
         let color = if sel { gdk::RGBA::WHITE } else { self.color() };
         if sel {
             let pill = graphene::Rect::new(
                 x0 + lr.x() as f32 - 6.0,
-                LABEL_Y + lr.y() as f32 - 1.0,
+                g.label_y + lr.y() as f32 - 1.0,
                 lr.width() as f32 + 12.0,
                 lr.height() as f32 + 2.0,
             );
@@ -496,12 +582,12 @@ impl FileTile {
             s.pop();
         }
         s.save();
-        s.translate(&graphene::Point::new(x0, LABEL_Y));
+        s.translate(&graphene::Point::new(x0, g.label_y));
         self.draw_text(s, &layout, &color);
         s.restore();
 
         if let Some(tc) = theme::tag_color(item.tag()) {
-            let y = LABEL_Y + lr.height() as f32 + 4.0;
+            let y = g.label_y + lr.height() as f32 + 4.0;
             dot(s, w / 2.0, y + 3.5, 3.5, &tc);
         }
     }
@@ -562,7 +648,7 @@ impl FileTile {
         let mut l = self.imp().layout.borrow_mut();
         l.get_or_insert_with(|| {
             let layout = self.create_pango_layout(Some(&item.name()));
-            layout.set_width(((LABEL_W - 12.0) * pango::SCALE as f32) as i32);
+            layout.set_width(((geo().label_w - 12.0) * pango::SCALE as f32) as i32);
             layout.set_wrap(pango::WrapMode::WordChar);
             layout.set_height(-2);
             layout.set_ellipsize(pango::EllipsizeMode::Middle);

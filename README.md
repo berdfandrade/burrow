@@ -1,125 +1,172 @@
 # Burrow
 
-Navegador de arquivos nativo para Linux, inspirado no Finder, em **Rust + GTK4**.
-A libadwaita é usada só pelas animações de mola (sem `adw::init()` e sem o visual Adwaita).
-O design aprovado está em `design/`, e as regras do projeto, em `CLAUDE.md`.
+*[Leia em português](README.pt-BR.md)*
 
-## Rodar
+A fast, native file manager for Linux, inspired by the macOS Finder, written in **Rust + GTK4**.
+Animations are built from springs and touch only transform and opacity. The interface is in
+Brazilian Portuguese.
+
+![Burrow — icon grid, light theme](docs/screenshots/icons-light.png)
+
+| Columns + info panel (dark) | Quick Look |
+|---|---|
+| ![Columns view](docs/screenshots/columns-dark.png) | ![Quick Look preview](docs/screenshots/preview-light.png) |
+| **List view (Meia-noite theme)** | **Context menu** |
+| ![List view](docs/screenshots/theme-meia-noite.png) | ![Context menu](docs/screenshots/context-menu.png) |
+| **Floresta theme** | **Areia theme** |
+| ![Floresta theme](docs/screenshots/theme-floresta.png) | ![Areia theme](docs/screenshots/theme-areia.png) |
+
+## Features
+
+- **Four views.**
+  - **Icons:** lasso selection with "marching ants"; `Ctrl+scroll` resizes icons from 75% to 250%.
+  - **List:** zebra rows, sortable columns.
+  - **Columns:** Finder-style, with an info panel showing permissions, owner and tags.
+  - **Quick Look** (`Space`): text, Markdown and images.
+- **File operations:** copy and move with progress, rename, trash, permanent delete (with
+  confirmation) and undo. Drag and drop works between folders and with other apps, and
+  folders spring open after 700 ms. Also cut/copy/paste, and a folder monitor that applies
+  changes as diffs to the model.
+- **Freedesktop thumbnails:** existing ones in `~/.cache/thumbnails` are read first; images are
+  generated on demand, only for visible items, and cancelled when they scroll away.
+- **Tags** stored in the `user.xdg.tags` extended attribute (JSON fallback when xattrs are
+  unsupported), shown as dots and filterable from the sidebar.
+- **Search:** instant filtering of the current folder; `Enter` runs a recursive search in the background.
+- **Themes:** six built-in themes plus your own `.theme` files, hot-reloaded on save. The
+  Sistema theme follows the system light/dark preference (GTK theme name + portal `color-scheme`).
+- **14 small animations:**
+  - folders that "breathe" on hover;
+  - staggered entrance when opening a folder;
+  - FLIP transition between views;
+  - files flying in an arc to a trash that chomps;
+  - shredded paper on permanent delete;
+  - confetti when tagging;
+  - airport-board letter flip on rename;
+  - a tumbleweed rolling through empty folders;
+  - a Konami-code easter egg;
+  - and more.
+
+  All of them can be interrupted, and they turn off when `gtk-enable-animations` is false.
+
+## Install
+
+Requires GTK 4.14+ and libadwaita 1.5+ (Linux Mint 22, Ubuntu 24.04 or newer). Works on X11 and Wayland.
 
 ```bash
 sudo apt install build-essential libgtk-4-dev libadwaita-1-dev
-cargo run --release            # abre a pasta pessoal
-cargo run --release -- ~/Downloads
-```
-
-Para instalar no menu de aplicativos (sem sudo, em `~/.local`):
-
-```bash
-./install.sh              # compila, instala binário, .desktop e ícone
+git clone https://github.com/berdfandrade/burrow.git && cd burrow
+./install.sh              # builds and installs binary, .desktop entry and icon into ~/.local
 ./install.sh --uninstall
 ```
 
-Compatível com GTK 4.14 / libadwaita 1.5 (Linux Mint 22, Ubuntu 24.04). X11 e Wayland.
+Or just run it:
 
-## O que tem
+```bash
+cargo run --release -- ~/Downloads
+```
 
-- Janela com decoração própria (botões à direita), barra lateral (Favoritos, Locais com
-  volumes montados, Etiquetas), barra de caminho clicável (`Ctrl+L` para digitar) e barra de status.
-- Visualizações **Ícones** (laço com "formiguinhas"), **Lista** (zebrada, ordenável pelos
-  cabeçalhos), **Colunas** (encadeadas + painel de informações) e **Prévia rápida**
-  (texto, markdown e imagens).
-- Copiar/mover com progresso, renomear, lixeira, apagar de vez (com confirmação),
-  desfazer, arrastar e soltar (inclusive de/para outros apps), pastas com "mola" (700 ms),
-  copiar/recortar/colar, monitor da pasta com diferenças aplicadas no modelo.
-- Miniaturas freedesktop (lê `~/.cache/thumbnails` antes de gerar; só itens visíveis).
-- Etiquetas em `user.xdg.tags` (reserva em `~/.local/share/burrow/tags.json`).
-- Busca instantânea na pasta; `Enter` faz a busca recursiva em background.
-- Tema claro/escuro do sistema (nome do tema GTK + portal `color-scheme`) e 4 cores de destaque.
-- As 14 animações do `CLAUDE.md`, só com transform/opacidade, interrompíveis e
-  desligadas quando `gtk-enable-animations = false`.
+## Shortcuts
 
-## Temas
+| Key | Action |
+|---|---|
+| `Space` | Quick Look (← → to browse) |
+| `Enter` / `F2` | rename |
+| `Ctrl+O`, double-click | open |
+| `Alt+←` `Alt+→` `Alt+↑` | back / forward / parent folder |
+| `Ctrl+1..3`, `Ctrl+4` | icons, list, columns; Quick Look |
+| `Ctrl+scroll`, `Ctrl++` `Ctrl+-` `Ctrl+0` | icon size |
+| `Ctrl+Shift+N` | new folder |
+| `Delete` / `Shift+Delete` | move to trash / delete permanently |
+| `Ctrl+C` `Ctrl+X` `Ctrl+V` | copy, cut, paste |
+| `Ctrl+Z` | undo |
+| `Ctrl+F` / `Ctrl+L` / `Ctrl+H` | search / type a path / hidden files |
+| `F4` | open a terminal here |
+| letters | jump to item |
 
-Menu **⋯ → Tema**: *Sistema* (segue claro/escuro do sistema), *Claro*, *Escuro*, *Areia*,
-*Floresta*, *Meia-noite* e os seus temas. **Tema → Pasta de temas…** abre
-`~/.config/burrow/themes/` com um exemplo (`oceano.theme`). Os arquivos são recarregados ao salvar.
+## Themes
+
+**⋯ → Tema** lists the built-ins:
+
+| Theme | Look |
+|---|---|
+| Sistema | follows the system |
+| Claro | light |
+| Escuro | dark |
+| Areia | sand |
+| Floresta | forest |
+| Meia-noite | midnight |
+
+Your own themes appear in the same menu. **Tema → Pasta de temas…** opens
+`~/.config/burrow/themes/` with an example. A theme is a short key = value file:
 
 ```ini
 name = Oceano
-base = escuro        # claro | escuro | auto
-accent = #3fb6c9     # cor de destaque sugerida
-win = #0f1b24        # qualquer token: win side side_border text sub div hover zebra
-folder_back = #2e8fb0 # seg seg_on seg_fg field footer footer_div path path_sep icon
-                     # icon_dim tb_hover side_sel side_hover col_path btn btn_border code
-                     # card card_head menu menu_border tile_sel page_bg page_border
-                     # page_line folder_back folder_front
+base = escuro          # claro | escuro | auto
+accent = #3fb6c9
+win = #0f1b24
+side = #0b151c
+folder_back = #2e8fb0
+folder_front = #5ab6d4
 ```
 
-Tokens que faltam vêm da base. Cores inválidas são ignoradas, com aviso no terminal.
-Menus, dicas, campos de texto e diálogos usam as cores do tema do Burrow, mesmo que o
-tema GTK do sistema use variáveis CSS que o GTK 4.14 não suporta.
+Missing tokens come from the base theme. Every color is validated and re-serialized before it
+reaches the CSS, and invalid lines are reported on the terminal. Burrow also styles menus,
+tooltips, entries and dialogs itself, so GTK themes that rely on CSS variables (unsupported in
+GTK 4.14) don't leave them transparent.
 
-## Atalhos
+## Performance
 
-| Tecla | Ação |
-|---|---|
-| `Espaço` | prévia rápida (← → navegam) |
-| `Enter` / `F2` | renomear |
-| `Ctrl+O`, duplo clique | abrir |
-| `Alt+←` `Alt+→` `Alt+↑` | voltar / avançar / pasta pai |
-| `Ctrl+1..3`, `Ctrl+4` | ícones, lista, colunas; prévia |
-| `Ctrl+Shift+N` | nova pasta |
-| `Delete` / `Shift+Delete` | lixeira / apagar de vez |
-| `Ctrl+C` `Ctrl+X` `Ctrl+V` | copiar, recortar, colar |
-| `Ctrl+Z` | desfazer |
-| `Ctrl+F` / `Ctrl+L` / `Ctrl+H` | busca / digitar caminho / ocultos |
-| `F4` | abrir terminal aqui |
-| letras | ir ao item |
+Measured on Linux Mint 22.3 (Cinnamon, X11), GTK 4.14.5 and a GTX 1060 (NVIDIA driver), with a
+release build. `examples/baseline.rs` is an empty GTK4 window on the same machine.
 
-## Desempenho medido
+| Metric | Burrow | Empty GTK4 window |
+|---|---|---|
+| First frame after launch (warm cache) | **~185 ms** idle | 85 ms |
+| Folder with 10,000 files: first items | **6–30 ms** | — |
+| Folder with 10,000 files: full listing | **~0.4 s** icons, ~0.35 s list, ~0.26 s columns | — |
+| Memory, home folder open | 166 MB RSS / **74 MB private** | 129 MB RSS / 42 MB private |
+| Release binary | 1.0 MB | — |
 
-Medido em 30/11/2026 num Linux Mint 22.3 (Cinnamon, X11) com GTK 4.14.5 e GeForce GTX 1060
-(driver NVIDIA), build release. A linha de base `examples/baseline.rs` é uma janela GTK4 vazia
-na mesma máquina. Para reproduzir:
+What made the difference:
+
+- **Lazy tooltips.** `set_tooltip_text` on every recycled cell was doing a synchronous X server
+  round-trip, which took the 10,000-file listing to 8.8 s. It now takes 0.4 s.
+- **No `adw::init()`.** It cost ~280 ms at startup. libadwaita is used only for `SpringAnimation`.
+- **Only the visible view is attached to the model**, and the `Stack` is not homogeneous.
+  Measuring a hidden `GridView` instantiated one widget per file.
+- **Native GTK sorters** (`StringSorter` with filename collation, `NumericSorter`), whose sort
+  keys are computed once per item instead of calling Rust on every comparison.
+- **Coalesced inserts:** the first batch is shown immediately, then at most one model update every 100 ms.
+
+Reproduce with:
 
 ```bash
-BURROW_PERF=exit target/release/burrow                          # 1º quadro + listagem
-BURROW_PERF=exit BURROW_PERF_NAV=/pasta/grande target/release/burrow   # abrir pasta "a quente"
+BURROW_PERF=exit target/release/burrow
+BURROW_PERF=exit BURROW_PERF_NAV=/big/folder target/release/burrow
 ```
 
-| Métrica | Meta | Burrow | Janela GTK4 vazia |
-|---|---|---|---|
-| 1º quadro após lançar (cache quente) | < 200 ms | **~185 ms** com a máquina ociosa (~270 ms com load 3,8) | 85 ms (~150 ms com load 3,8) |
-| Abrir pasta com 10.000 arquivos, primeiros itens | < 50 ms | **6–30 ms** | — |
-| 10.000 arquivos, listagem completa sem travar | — | **~0,4 s** ícones, ~0,35 s lista, ~0,26 s colunas | — |
-| Memória com a pasta pessoal aberta | < 60 MB RSS | 166 MB RSS / **74 MB privada** | 129 MB RSS / 42 MB privada |
-| Binário release | — | 1,0 MB | — |
+## Architecture
 
-**A meta de RSS não é atingível nesta máquina.** Uma janela GTK4 vazia já ocupa ~129 MB de
-RSS (bibliotecas compartilhadas do GTK e do driver NVIDIA). O custo próprio do Burrow é
-de ~32 MB de memória privada acima dessa base, e ~52 MB com 10.000 arquivos abertos.
+```
+src/
+  main.rs            app setup (no adw::init)
+  window.rs          window, header, navigation, shortcuts, file-operation animations
+  theme.rs           themes, generated CSS, light/dark detection
+  model/             FileItem (GObject), async Directory listing + monitor, native sorters, thumbnails
+  views/             icon grid, list, columns + info panel, Quick Look
+  widgets/           FileTile (custom snapshot, item animations), sidebar, path bar, empty states, progress
+  anim/              interruptible spring channels, particle and flight layer
+  ops/               copy/move/rename/trash/undo, tags
+```
 
-### Correções que fizeram diferença
+The approved design mockups are in [`design/`](design/), and the full spec is in [`CLAUDE.md`](CLAUDE.md).
 
-- **Tooltip sob demanda:** `set_tooltip_text` no bind consultava o ponteiro no servidor X a cada
-  item reciclado. Isso levava a listagem de 10k arquivos a 8,8 s; agora leva 0,4 s.
-- **Sem `adw::init()`:** custava ~280 ms de partida.
-- **`Stack` não homogêneo e só a visualização visível ligada ao modelo:** medir um `GridView`
-  oculto instanciava um widget por arquivo.
-- **Sorters nativos (`StringSorter`/`NumericSorter`) com chaves pré-calculadas**, no lugar
-  de closures chamadas a cada comparação.
-- **Inserções agrupadas:** primeiro lote imediato, depois no máximo a cada 100 ms.
+## Known limitations
 
-## Diagnóstico
+- PDF preview shows the cached thumbnail when one exists; it does not render the first page.
+- Video and PDF thumbnails appear only if another program already generated them.
+- Burrow uses the system UI font. To use Inter, install it and set it as your system font.
 
-`BURROW_SHOT=saida.png` renderiza a janela pelo GSK e fecha (`BURROW_SHOT_VIEW=list|columns|preview`).
-`BURROW_COLOR_SCHEME=light|dark` força claro/escuro e `BURROW_THEME=<id>` força um tema, sem gravar no config.
-No modo de diagnóstico, o app roda como instância separada, mesmo com outro Burrow aberto.
+## License
 
-## Limitações conhecidas
-
-- A prévia de PDF mostra a miniatura do cache, quando existe (não renderiza a 1ª página).
-- Miniaturas de vídeo/PDF só aparecem se outro programa já as gerou no cache.
-- O app usa a fonte da interface do sistema. Pedir Inter quando ela não está instalada
-  fazia o fontconfig reordenar 700+ fontes a cada tamanho. Para usá-la, instale-a e
-  defina-a como fonte do sistema.
+[MIT](LICENSE)

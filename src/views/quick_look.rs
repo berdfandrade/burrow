@@ -486,13 +486,21 @@ pub fn markdown_to_markup(md: &str, dark: bool) -> String {
                 inline(&glib::markup_escape_text(h))
             ));
         } else if let Some(h) = t.strip_prefix("## ") {
+            // Um respiro antes do subtítulo, sem somar com a linha vazia do texto.
+            if !out.is_empty() && !out.ends_with("\n\n") {
+                out.push('\n');
+            }
             out.push_str(&format!(
-                "\n<span size=\"x-large\" weight=\"bold\">{}</span>\n",
+                "<span size=\"x-large\" weight=\"bold\">{}</span>\n",
                 inline(&glib::markup_escape_text(h))
             ));
         } else if let Some(h) = t.strip_prefix("### ").or_else(|| t.strip_prefix("#### ")) {
+            // Um respiro antes do subtítulo, sem somar com a linha vazia do texto.
+            if !out.is_empty() && !out.ends_with("\n\n") {
+                out.push('\n');
+            }
             out.push_str(&format!(
-                "\n<span size=\"large\" weight=\"bold\">{}</span>\n",
+                "<span size=\"large\" weight=\"bold\">{}</span>\n",
                 inline(&glib::markup_escape_text(h))
             ));
         } else if let Some(li) = t
