@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Burrow — prévia rápida</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#2f6fde}a:hover{color:#1f55b5}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="min-height: 800px; box-sizing: border-box; padding: 40px 24px; background: #c9ced6; font-family: Inter, system-ui, sans-serif; color: #1d1f23; font-size: 13px; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 1160px; height: 700px; background: #ffffff; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0,0,0,.14), 0 24px 60px rgba(20,24,32,.28); display: flex; overflow: hidden; position: relative">
+<div aria-hidden="true" style="width: 212px; background: #f1f2f5; border-right: 1px solid #e1e3e8; padding: 52px 20px; display: flex; flex-direction: column; gap: 14px">
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="8"><span style="height: 10px; border-radius: 5px; background: #dcdfe5; width: {{b}}"></span></sc-for>
+</div>
+<div aria-hidden="true" style="flex: 1; padding: 80px 28px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 28px 16px; align-content: start">
+<sc-for list="{{tiles}}" as="t" hint-placeholder-count="13"><div style="display: flex; flex-direction: column; align-items: center; gap: 10px"><span style="width: 60px; height: 50px; border-radius: 8px; background: {{t}}"></span><span style="width: 70px; height: 8px; border-radius: 4px; background: #e3e5ea"></span></div></sc-for>
+</div>
+<div style="position: absolute; inset: 0; background: rgba(28,32,40,.32); display: grid; place-items: center">
+<div role="dialog" aria-label="Prévia de notas.md" style="width: 600px; height: 560px; background: #ffffff; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0,0,0,.12), 0 30px 80px rgba(0,0,0,.35); display: flex; flex-direction: column; overflow: hidden">
+<div style="height: 46px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #f6f7f9; border-bottom: 1px solid #e6e8ec">
+<a href="Main.dc.html" aria-label="Fechar prévia" style="width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center; color: #3b3f46"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+<button aria-label="Tela cheia" style="width: 28px; height: 28px; border: 0; background: transparent; border-radius: 6px; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b3f46" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg></button>
+<div style="flex: 1; text-align: center; font-weight: 600">notas.md</div>
+<button style="height: 28px; padding: 0 12px; border-radius: 7px; border: 1px solid #d5d8de; background: #ffffff">Abrir com Editor de Texto</button>
+</div>
+<article style="flex: 1; overflow: auto; padding: 28px 40px; line-height: 1.6; font-size: 14px">
+<h2 style="margin: 0 0 12px; font-size: 22px">Próximos passos</h2>
+<p style="margin: 0 0 14px; color: #4a4f57">Lista rápida do que falta fechar esta semana.</p>
+<h3 style="margin: 18px 0 6px; font-size: 15px">rdock</h3>
+<ul style="margin: 0; padding-left: 20px"><li>Agrupar janelas do mesmo app</li><li>Revisar animação de entrada dos ícones</li></ul>
+<h3 style="margin: 18px 0 6px; font-size: 15px">Burrow</h3>
+<ul style="margin: 0; padding-left: 20px"><li>Aprovar o design</li><li>Decidir toolkit da implementação</li></ul>
+<pre style="margin: 18px 0 0; background: #f4f5f7; border-radius: 8px; padding: 12px 14px; font-size: 12px; font-family: ui-monospace, monospace; color: #2b2f36">cargo run --release</pre>
+</article>
+<div style="height: 30px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #6b7079; border-top: 1px solid #eef0f2">Markdown · 6 KB · ← → para navegar, espaço para fechar</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const t = [];
+    for (let i = 0; i < 13; i++) t.push(i < 7 ? '#a9c8f3' : '#e3e5ea');
+    return { bars: ['60%', '80%', '70%', '85%', '65%', '75%', '55%', '70%'], tiles: t };
+  }
+}
+</script>
+</body>
+</html>

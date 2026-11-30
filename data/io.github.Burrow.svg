@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8bbaf5"/>
+      <stop offset="1" stop-color="#6aa3ee"/>
+    </linearGradient>
+  </defs>
+  <!-- Pasta do design (48×40) ampliada, com a "toca" na frente. -->
+  <g transform="translate(8 16) scale(2.333)">
+    <path d="M2 6a4 4 0 0 1 4-4h11l4 4h21a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" fill="#4f8fe6"/>
+    <path d="M2 12h44v22a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" fill="url(#front)"/>
+    <path d="M15 38a9 8 0 0 1 18 0z" fill="#2c5fb0"/>
+    <path d="M17.5 38a6.5 5.6 0 0 1 13 0z" fill="#1d3f78"/>
+  </g>
+</svg>

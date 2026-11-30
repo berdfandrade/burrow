@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Burrow
+GenericName=Navegador de arquivos
+Comment=Navegue e organize seus arquivos
+Exec=burrow %U
+Icon=io.github.Burrow
+Terminal=false
+StartupNotify=true
+StartupWMClass=burrow
+Categories=GTK;System;Core;FileTools;FileManager;
+MimeType=inode/directory;
+Keywords=arquivos;pastas;gerenciador;explorer;finder;files;folder;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=Nova janela
+Exec=burrow

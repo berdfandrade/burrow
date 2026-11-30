@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Burrow — colunas, tema escuro</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#7aa7f5}a:hover{color:#a6c4f8}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="min-height: 800px; box-sizing: border-box; padding: 40px 24px; background: #3a3f4a; font-family: Inter, system-ui, sans-serif; color: #e6e7ea; font-size: 13px; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 1160px; height: 700px; background: #1f2127; border-radius: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 24px 60px rgba(0,0,0,.5); display: flex; overflow: hidden">
+
+<aside style="width: 212px; flex-shrink: 0; background: #18191e; border-right: 1px solid #2c2f36; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px">
+<div style="height: 18px"></div>
+<div style="font-size: 11px; font-weight: 600; color: #8f95a0; padding: 12px 10px 4px">Favoritos</div>
+<sc-for list="{{side}}" as="s" hint-placeholder-count="6">
+<button style="{{s.style}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#7aa7f5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{s.icon}}"></path></svg><span>{{s.label}}</span></button>
+</sc-for>
+</aside>
+
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<header style="height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 14px; border-bottom: 1px solid #2c2f36">
+<a href="Main.dc.html" aria-label="Voltar" style="width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#d0d3d8" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<h1 style="margin: 0 0 0 6px; font-size: 14px; font-weight: 600; flex: 1">rdock</h1>
+<div style="display: flex; background: #2a2d34; border-radius: 8px; padding: 2px; gap: 2px">
+<a href="Main.dc.html" aria-label="Ícones" style="width: 34px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: #b4b8c0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"></path></svg></a>
+<a href="Main.dc.html" aria-label="Lista" style="width: 34px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: #b4b8c0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path></svg></a>
+<span aria-current="true" style="width: 34px; height: 26px; border-radius: 6px; display: grid; place-items: center; background: #464a53; color: #ffffff"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 5h18v14H3zM9 5v14M15 5v14"></path></svg></span>
+<a href="Previa.dc.html" aria-label="Prévia rápida" style="width: 34px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: #b4b8c0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"></path></svg></a>
+</div>
+<label style="display: flex; align-items: center; gap: 6px; background: #2a2d34; border-radius: 8px; padding: 0 10px; height: 30px; width: 190px; margin-left: 8px">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8f95a0" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
+<span style="position: absolute; left: -9999px">Buscar</span>
+<input placeholder="Buscar em rdock" style="border: 0; background: transparent; outline: none; font: inherit; color: #e6e7ea; width: 100%">
+</label>
+<div style="display: flex; gap: 8px; margin-left: 14px">
+<button aria-label="Minimizar" style="width: 13px; height: 13px; border-radius: 50%; border: 0; padding: 0; background: #e6b34a"></button>
+<button aria-label="Maximizar" style="width: 13px; height: 13px; border-radius: 50%; border: 0; padding: 0; background: #62b866"></button>
+<button aria-label="Fechar" style="width: 13px; height: 13px; border-radius: 50%; border: 0; padding: 0; background: #e5675e"></button>
+</div>
+</header>
+
+<div style="flex: 1; min-height: 0; display: flex; overflow-x: auto">
+<sc-for list="{{cols}}" as="c" hint-placeholder-count="3">
+<div style="width: 210px; flex-shrink: 0; border-right: 1px solid #2c2f36; padding: 6px; display: flex; flex-direction: column; gap: 1px">
+<sc-for list="{{c.items}}" as="r" hint-placeholder-count="6">
+<button style="{{r.style}}">
+<sc-if value="{{r.folder}}" hint-placeholder-val="{{ true }}"><svg width="18" height="15" viewBox="0 0 48 40" aria-hidden="true"><path d="M2 6a4 4 0 0 1 4-4h11l4 4h21a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" fill="#4f8fe6"></path><path d="M2 12h44v22a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" fill="#79aef2"></path></svg></sc-if>
+<sc-if value="{{r.file}}" hint-placeholder-val="{{ false }}"><span style="width: 13px; height: 16px; border-radius: 2px; background: {{r.color}}; margin: 0 2px"></span></sc-if>
+<span style="flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+<sc-if value="{{r.folder}}" hint-placeholder-val="{{ true }}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></sc-if>
+</button>
+</sc-for>
+</div>
+</sc-for>
+
+<div style="flex: 1; min-width: 260px; padding: 28px 24px; display: flex; flex-direction: column; align-items: center; gap: 14px">
+<div style="width: 92px; height: 116px; background: #2a2d34; border: 1px solid #3a3d45; border-radius: 6px 22px 6px 6px; position: relative">
+<span style="position: absolute; left: 8px; right: 8px; bottom: 14px; background: #c8643a; color: #fff; font-size: 12px; font-weight: 600; text-align: center; border-radius: 4px; padding: 3px 0">TOML</span>
+<div style="position: absolute; left: 12px; right: 18px; top: 22px; display: flex; flex-direction: column; gap: 6px"><span style="height: 3px; background: #4a4e57; border-radius: 2px"></span><span style="height: 3px; background: #4a4e57; border-radius: 2px; width: 70%"></span><span style="height: 3px; background: #4a4e57; border-radius: 2px; width: 85%"></span><span style="height: 3px; background: #4a4e57; border-radius: 2px; width: 55%"></span></div>
+</div>
+<div style="text-align: center"><div style="font-size: 15px; font-weight: 600">Cargo.toml</div><div style="font-size: 12px; color: #9aa0aa; margin-top: 2px">Documento TOML · 1 KB</div></div>
+<div style="width: 100%; max-width: 280px; border-top: 1px solid #2c2f36; padding-top: 12px; display: grid; grid-template-columns: 90px minmax(0, 1fr); row-gap: 8px; font-size: 12px">
+<span style="color: #9aa0aa">Criado</span><span>4 set 2026, 21:14</span>
+<span style="color: #9aa0aa">Modificado</span><span>19 nov 2026, 23:02</span>
+<span style="color: #9aa0aa">Permissões</span><span style="font-family: ui-monospace, monospace">-rw-r--r--</span>
+<span style="color: #9aa0aa">Dono</span><span>bernardo</span>
+<span style="color: #9aa0aa">Etiquetas</span><span style="display: flex; align-items: center; gap: 6px"><span style="width: 9px; height: 9px; border-radius: 50%; background: #e0763a"></span>Trabalho</span>
+</div>
+<div style="display: flex; gap: 8px; margin-top: 4px">
+<button style="height: 30px; padding: 0 14px; border-radius: 7px; border: 1px solid #3a3d45; background: #2a2d34">Abrir com…</button>
+<button style="height: 30px; padding: 0 14px; border-radius: 7px; border: 1px solid #3a3d45; background: #2a2d34">Abrir terminal aqui</button>
+</div>
+</div>
+</div>
+
+<footer style="flex-shrink: 0; border-top: 1px solid #2c2f36; background: #1b1d22">
+<nav aria-label="Caminho" style="display: flex; align-items: center; gap: 6px; padding: 0 16px; height: 28px; font-size: 12px; color: #c6c9cf">
+<span>home</span><span style="color: #6c717b">›</span><span>bernardo</span><span style="color: #6c717b">›</span><span>Projetos</span><span style="color: #6c717b">›</span><span>rdock</span><span style="color: #6c717b">›</span><span style="font-weight: 600">Cargo.toml</span>
+</nav>
+<div style="height: 24px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #9aa0aa; border-top: 1px solid #26282e">1 de 7 itens selecionado · 128,4 GB disponíveis</div>
+</footer>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const base = 'display:flex;align-items:center;gap:8px;width:100%;height:26px;border:0;border-radius:5px;padding:0 8px;';
+    const sty = (k) => base + (k === 'on' ? 'background:#3b7cf0;color:#fff' : k === 'path' ? 'background:#3a3d45' : 'background:transparent;color:#d6d8dc');
+    const F = (name, k) => ({ name, folder: true, file: false, style: sty(k) });
+    const D = (name, color, k) => ({ name, folder: false, file: true, color, style: sty(k) });
+    const sideIcon = {
+      recent: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+      home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+      docs: 'M7 3h7l5 5v13H7zM14 3v5h5',
+      down: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+      img: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',
+      code: 'M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14'
+    };
+    const s = (label, icon, on) => ({ label, icon: sideIcon[icon], style: 'display:flex;align-items:center;gap:10px;border:0;border-radius:6px;padding:5px 10px;height:28px;' + (on ? 'background:rgba(255,255,255,.08);font-weight:500' : 'background:transparent') });
+    return {
+      side: [s('Recentes','recent'), s('bernardo','home'), s('Documentos','docs'), s('Downloads','down'), s('Imagens','img'), s('Projetos','code', true)],
+      cols: [
+        { items: [F('Área de trabalho'), F('Documentos'), F('Downloads'), F('Imagens'), F('Música'), F('Projetos','path'), F('Vídeos'), D('notas.md','#4a5260'), D('setup.sh','#2f8a5e')] },
+        { items: [F('habitat'), F('mirvin'), F('rdock','path'), F('rpg-revolucao'), F('verdant'), F('skill-tree')] },
+        { items: [F('assets'), F('src'), F('target'), D('Cargo.lock','#6b7280'), D('Cargo.toml','#c8643a','on'), D('LICENSE','#6b7280'), D('README.md','#4a5260')] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

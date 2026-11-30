@@ -1,0 +1,20 @@
+[package]
+name = "burrow"
+version = "0.1.0"
+edition = "2021"
+description = "Navegador de arquivos leve para Linux, inspirado no Finder"
+license = "MIT"
+
+[dependencies]
+# GTK 4.14 (Linux Mint 22 / Ubuntu 24.04) — features limitadas ao que o sistema tem.
+gtk = { package = "gtk4", version = "0.11", features = ["gnome_46"] }
+# Somente para adw::SpringAnimation / TimedAnimation. Sem adw::init(): ela
+# custava ~280 ms de partida e traria o visual Adwaita.
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
