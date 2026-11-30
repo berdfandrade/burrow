@@ -218,6 +218,19 @@ impl Win {
                         },
                     );
                 }
+                "bgmenu" => {
+                    win.set_view(View::Icons, false);
+                    let w2 = win.weak();
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(300),
+                        move || {
+                            if let Some(win) = w2.upgrade() {
+                                let grid = win.0.grid.clone().upcast::<gtk::Widget>();
+                                win.background_menu(&grid, 600.0, 400.0);
+                            }
+                        },
+                    );
+                }
                 "context" => {
                     win.set_view(View::Icons, false);
                     let w2 = win.weak();
