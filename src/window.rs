@@ -2352,15 +2352,20 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
 
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     controls.add_css_class("window-controls");
-    for (cls, tip) in [
-        ("wc-min", "Minimizar"),
-        ("wc-max", "Maximizar"),
-        ("wc-close", "Fechar"),
+    for (cls, tip, glyph) in [
+        ("wc-min", "Minimizar", icons::MINUS),
+        ("wc-max", "Maximizar", icons::PLUS),
+        ("wc-close", "Fechar", icons::CLOSE),
     ] {
+        // O símbolo aparece ao passar o mouse sobre o grupo (CSS).
+        let icon = Canvas::icon(glyph, 13, 2.6);
+        icon.add_css_class("wc-glyph");
         let b = gtk::Button::builder()
-            .tooltip_text(tip)
+            .child(&icon)
+            .tooltip_text(tr(tip))
             .valign(gtk::Align::Center)
             .build();
+        b.set_cursor_from_name(Some("pointer"));
         b.add_css_class("wc");
         b.add_css_class(cls);
         let wnd = window.downgrade();
