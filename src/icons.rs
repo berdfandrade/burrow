@@ -37,10 +37,6 @@ pub const FULLSCREEN: &str = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5";
 pub const CHEVRON: &str = "M9 5l7 7-7 7";
 pub const LOCK: &str = "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z";
 
-const FOLDER_BACK: &str =
-    "M2 6a4 4 0 0 1 4-4h11l4 4h21a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z";
-const FOLDER_FRONT: &str = "M2 12h44v22a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z";
-
 thread_local! {
     static PATHS: RefCell<HashMap<&'static str, gsk::Path>> = RefCell::new(HashMap::new());
     static NODES: RefCell<HashMap<String, gsk::RenderNode>> = RefCell::new(HashMap::new());
@@ -84,13 +80,44 @@ pub fn stroke(s: &gtk::Snapshot, d: &'static str, size: f32, color: &gdk::RGBA, 
     s.restore();
 }
 
-/// Corpo da pasta (camada de trás) com `w` de largura (proporção 48×40).
+/// Contornos da pasta (proporção 48×40) com as bordas retas em pixels
+/// inteiros: escalar um desenho de 48 unidades (ex.: ×1,33 a 64 px) punha as
+/// bordas em meio pixel, e o antisserrilhado as deixava borradas.
+fn folder_paths(w: f32) -> (gsk::Path, gsk::Path) {
+    let k = w / 48.0;
+    let px = |v: f32| (v * k).round();
+    let (l, r, top, body, front, bottom) =
+        (px(2.0), px(46.0), px(2.0), px(6.0), px(12.0), px(38.0));
+    let (tab, slope) = (px(17.0), px(21.0));
+    let tr = (body - top).max(1.0); // raio do canto da aba
+    let rad = px(4.0).max(1.0);
+    let back = format!(
+        "M{l} {body}A{tr} {tr} 0 0 1 {} {top}H{tab}L{slope} {body}H{}A{rad} {rad} 0 0 1 {r} {}\
+         V{}A{rad} {rad} 0 0 1 {} {bottom}H{}A{rad} {rad} 0 0 1 {l} {}Z",
+        l + tr,
+        r - rad,
+        body + rad,
+        bottom - rad,
+        r - rad,
+        l + rad,
+        bottom - rad,
+    );
+    let front = format!(
+        "M{l} {front}H{r}V{}A{rad} {rad} 0 0 1 {} {bottom}H{}A{rad} {rad} 0 0 1 {l} {}Z",
+        bottom - rad,
+        r - rad,
+        l + rad,
+        bottom - rad,
+    );
+    let parse = |d: &str| gsk::Path::parse(d).expect("caminho da pasta");
+    (parse(&back), parse(&front))
+}
+
+/// Corpo da pasta (camada de trás) com `w` de largura.
 pub fn folder_back(w: f32) -> gsk::RenderNode {
     cached(format!("fb{w}"), |s| {
-        let k = w / 48.0;
-        s.scale(k, k);
         s.append_fill(
-            &path(FOLDER_BACK),
+            &folder_paths(w).0,
             gsk::FillRule::Winding,
             &theme::palette().folder_back,
         );
@@ -100,10 +127,8 @@ pub fn folder_back(w: f32) -> gsk::RenderNode {
 /// Frente ("tampa") da pasta, desenhada à parte para poder girar.
 pub fn folder_front(w: f32) -> gsk::RenderNode {
     cached(format!("ff{w}"), |s| {
-        let k = w / 48.0;
-        s.scale(k, k);
         s.append_fill(
-            &path(FOLDER_FRONT),
+            &folder_paths(w).1,
             gsk::FillRule::Winding,
             &theme::palette().folder_front,
         );
@@ -113,7 +138,7 @@ pub fn folder_front(w: f32) -> gsk::RenderNode {
 /// Pivô (em px, para pasta de largura `w`) da borda de baixo da tampa.
 pub fn folder_lid_pivot(w: f32) -> graphene::Point {
     let k = w / 48.0;
-    graphene::Point::new(24.0 * k, 38.0 * k)
+    graphene::Point::new((24.0 * k).round(), (38.0 * k).round())
 }
 
 pub fn folder_height(w: f32) -> f32 {
@@ -131,8 +156,10 @@ pub fn page(widget: &impl IsA<gtk::Widget>, w: f32, badge: &Badge) -> gsk::Rende
     let pal = theme::palette();
     let key = format!("pg{w}{}{}{}", badge.label, badge.color, pal.dark);
     cached(key, |s| {
+        // Tudo em pixels inteiros (bordas, linhas, selo e texto), para não
+        // borrar em tamanhos que não são múltiplos de 44 px.
         let k = w / 44.0;
-        let h = 56.0 * k;
+        let h = (56.0 * k).round();
         let rect = graphene::Rect::new(0.0, 0.0, w, h);
         let r = |v: f32| graphene::Size::new(v * k, v * k);
         let rr = gsk::RoundedRect::new(rect, r(4.0), r(12.0), r(4.0), r(4.0));
@@ -155,28 +182,29 @@ pub fn page(widget: &impl IsA<gtk::Widget>, w: f32, badge: &Badge) -> gsk::Rende
         } else {
             9.0
         };
-        let bh = font_px * 1.25 + 4.0 * k.min(1.5);
+        let bh = (font_px * 1.25 + 4.0 * k.min(1.5)).round();
         let badge_top = if badge.label.is_empty() {
             h
         } else {
-            h - 7.0 * k - bh
+            h - (7.0 * k).round() - bh
         };
         if w >= 60.0 {
             for (i, f) in [1.0f32, 0.7, 0.85, 0.55].iter().enumerate() {
-                let lw = (w - 12.0 * k - 18.0 * k) * f;
-                let y = 22.0 * k + i as f32 * 9.0 * k;
-                if y + 3.0 * k > badge_top - 3.0 * k {
+                let lw = ((w - 12.0 * k - 18.0 * k) * f).round();
+                let y = (22.0 * k + i as f32 * 9.0 * k).round();
+                let lh = (3.0 * k).round().max(2.0);
+                if y + lh > badge_top - 3.0 * k {
                     break;
                 }
-                let lr = graphene::Rect::new(12.0 * k, y, lw, 3.0 * k);
+                let lr = graphene::Rect::new((12.0 * k).round(), y, lw, lh);
                 s.push_rounded_clip(&gsk::RoundedRect::from_rect(lr, 1.5 * k));
                 s.append_color(&pal.page_line, &lr);
                 s.pop();
             }
         }
         if !badge.label.is_empty() {
-            let inset = 4.0 * k;
-            let bottom = 7.0 * k;
+            let inset = (4.0 * k).round();
+            let bottom = (7.0 * k).round();
             let br = graphene::Rect::new(inset, h - bottom - bh, w - inset * 2.0, bh);
             s.push_rounded_clip(&gsk::RoundedRect::from_rect(br, 3.0 * k.min(1.4)));
             s.append_color(&theme::rgba(badge.color), &br);
@@ -192,8 +220,8 @@ pub fn page(widget: &impl IsA<gtk::Widget>, w: f32, badge: &Badge) -> gsk::Rende
             let (_, lr) = layout.pixel_extents();
             s.save();
             s.translate(&graphene::Point::new(
-                br.x() + (br.width() - lr.width() as f32) / 2.0,
-                br.y() + (br.height() - lr.height() as f32) / 2.0,
+                (br.x() + (br.width() - lr.width() as f32) / 2.0 - lr.x() as f32).round(),
+                (br.y() + (br.height() - lr.height() as f32) / 2.0 - lr.y() as f32).round(),
             ));
             s.append_layout(&layout, &gdk::RGBA::WHITE);
             s.restore();
