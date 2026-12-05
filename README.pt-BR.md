@@ -52,7 +52,7 @@ Compatível com GTK 4.14 / libadwaita 1.5 (Linux Mint 22, Ubuntu 24.04). X11 e W
   diálogos do GTK e os tipos de arquivo acompanharem.
 - **⋯ → Fonte**: qualquer família instalada (ou a do sistema) e o tamanho do texto, de
   Pequeno a Muito grande.
-- As 14 animações do `CLAUDE.md`, só com transform/opacidade, interrompíveis e
+- As animações do `CLAUDE.md`, só com transform/opacidade, interrompíveis e
   desligadas quando `gtk-enable-animations = false`.
 
 ## Temas

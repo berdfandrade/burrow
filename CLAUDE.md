@@ -175,8 +175,8 @@ Nenhuma pode atrasar uma ação: a operação de arquivo acontece na hora e a an
 11. **Seleção em laço** — borda tracejada "formiguinhas andando"; os itens dão um pulinho de 1 px ao entrar na seleção.
 12. **Erros** — sem permissão: o cadeado treme ("não-não", shake horizontal). Busca sem
     resultados: a lupa balança e aparece "Nada por aqui… ainda".
-13. **Pasta vazia** — uma bolinha de feno desenhada em código rola de um lado para o outro,
-    com o texto "Tão vazio que dá eco". Para quando a janela perde o foco.
+13. **Pasta vazia** — fica em branco, como no Finder (sem animação nem texto; a bolinha
+    de feno foi removida a pedido do usuário).
 14. **Easter egg** — código Konami (↑↑↓↓←→←→BA): todos os ícones dão uma pirueta sincronizada.
 
 Implementação: um único `adw::CallbackAnimationTarget` por widget animado, que só chama

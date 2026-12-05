@@ -39,7 +39,7 @@ English or Brazilian Portuguese.
   kinds follow too.
 - **Font:** **⋯ → Font** picks any installed font family (or the system font) and a text size
   from Pequeno to Muito grande.
-- **14 small animations:**
+- **13 small animations:**
   - folders that "breathe" on hover;
   - staggered entrance when opening a folder;
   - FLIP transition between views;
@@ -47,7 +47,6 @@ English or Brazilian Portuguese.
   - shredded paper on permanent delete;
   - confetti when tagging;
   - airport-board letter flip on rename;
-  - a tumbleweed rolling through empty folders;
   - a Konami-code easter egg;
   - and more.
 

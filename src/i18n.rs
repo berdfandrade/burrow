@@ -224,7 +224,6 @@ fn en(pt: &str) -> Option<&'static str> {
             "{}{} · ← → to browse, Space to close"
         }
         // Estados vazios
-        "Tão vazio que dá eco" => "So empty it echoes",
         "Sem permissão para abrir esta pasta" => "No permission to open this folder",
         "Nada por aqui… ainda" => "Nothing here… yet",
         _ => return None,

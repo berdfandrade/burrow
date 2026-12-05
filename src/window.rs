@@ -485,12 +485,6 @@ impl Win {
         });
 
         let w = self.weak();
-        i.window.connect_is_active_notify(move |_| {
-            if let Some(win) = w.upgrade() {
-                win.0.empty.sync_tick();
-            }
-        });
-        let w = self.weak();
         theme::connect_changed(move || {
             if let Some(win) = w.upgrade() {
                 // A fonte pode ter mudado: os textos cacheados são refeitos.
@@ -1217,12 +1211,14 @@ impl Win {
         if i.dir.is_loading() || i.empty.state() == Empty::NoAccess {
             return;
         }
-        let state = if i.view.get() == View::Columns || i.sorted.n_items() > 0 {
-            Empty::None
-        } else if !i.query.borrow().is_empty() || i.tag_filter.get() != 0 || i.dir.is_search() {
+        // Pasta vazia fica em branco, como no Finder; só a busca sem
+        // resultados tem um aviso.
+        let filtering =
+            !i.query.borrow().is_empty() || i.tag_filter.get() != 0 || i.dir.is_search();
+        let state = if i.view.get() != View::Columns && i.sorted.n_items() == 0 && filtering {
             Empty::NoResults
         } else {
-            Empty::Empty
+            Empty::None
         };
         i.empty.set(state);
     }

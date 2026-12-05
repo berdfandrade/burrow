@@ -202,7 +202,6 @@ pub struct Palette {
     pub page_bg: gdk::RGBA,
     pub page_border: gdk::RGBA,
     pub page_line: gdk::RGBA,
-    pub divider: gdk::RGBA,
     pub folder_back: gdk::RGBA,
     pub folder_front: gdk::RGBA,
 }
@@ -305,7 +304,6 @@ fn reload() {
             page_bg: get("page_bg"),
             page_border: get("page_border"),
             page_line: get("page_line"),
-            divider: get("div"),
             folder_back: get("folder_back"),
             folder_front: get("folder_front"),
         }))
