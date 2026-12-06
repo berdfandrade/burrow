@@ -1,4 +1,4 @@
-# Burrow
+uni# Burrow
 
 *[Leia em português](README.pt-BR.md)*
 
@@ -60,6 +60,12 @@ Requires GTK 4.14+ and libadwaita 1.5+ (Linux Mint 22, Ubuntu 24.04 or newer). W
 sudo apt install build-essential libgtk-4-dev libadwaita-1-dev
 git clone https://github.com/berdfandrade/burrow.git && cd burrow
 ./install.sh              # builds and installs binary, .desktop entry and icon into ~/.local
+```
+
+## Uninstall
+
+Just type on the same script:
+```bash
 ./install.sh --uninstall
 ```
 
