@@ -62,7 +62,7 @@ git clone https://github.com/berdfandrade/burrow.git && cd burrow
 ./install.sh              # builds and installs binary, .desktop entry and icon into ~/.local
 ```
 
-## Uninstall
+### Uninstall
 
 Just type on the same script:
 ```bash
