@@ -185,10 +185,53 @@ impl Win {
         if std::env::var_os("BURROW_PERF").is_some() {
             perf::install(&win);
         }
-        let start = initial.unwrap_or_else(|| gio::File::for_path(glib::home_dir()));
         win.set_view(View::from_name(&cfg.view), false);
-        win.navigate(&start, false);
+        match initial {
+            Some(f) => win.open_location(f),
+            None => win.navigate(&gio::File::for_path(glib::home_dir()), false),
+        }
         win
+    }
+
+    /// Abre uma pasta; se for um arquivo (ex.: "Mostrar na pasta" do
+    /// navegador), abre a pasta dele com o arquivo selecionado.
+    fn open_location(&self, file: gio::File) {
+        let w = self.weak();
+        glib::spawn_future_local(async move {
+            let is_dir = file
+                .query_info_future(
+                    "standard::type",
+                    gio::FileQueryInfoFlags::NONE,
+                    glib::Priority::DEFAULT,
+                )
+                .await
+                .map_or(true, |i| i.file_type() == gio::FileType::Directory);
+            let Some(win) = w.upgrade() else { return };
+            match file.parent().filter(|_| !is_dir) {
+                Some(parent) => win.reveal(&parent, file),
+                None => win.navigate(&file, false),
+            }
+        });
+    }
+
+    fn reveal(&self, parent: &gio::File, file: gio::File) {
+        self.0.pending_select.replace(Some(file.clone()));
+        self.navigate(parent, false);
+        if self.0.view.get() == View::Columns {
+            self.reveal_in_columns(file, 25);
+        }
+    }
+
+    fn reveal_in_columns(&self, file: gio::File, tries: u32) {
+        if self.0.columns.select_file(&file) || tries == 0 {
+            return;
+        }
+        let w = self.weak();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(40), move || {
+            if let Some(win) = w.upgrade() {
+                win.reveal_in_columns(file, tries - 1);
+            }
+        });
     }
 
     /// Diagnóstico: `BURROW_SHOT=arquivo.png` renderiza a janela (via GSK)
@@ -1308,6 +1351,10 @@ impl Win {
         } else {
             Vec::new()
         };
+        // O item selecionado continua selecionado nas colunas.
+        let carry = (v == View::Columns && i.view.get() != View::Columns)
+            .then(|| self.selection())
+            .and_then(|s| (s.len() == 1).then(|| s[0].file().clone()));
         i.view.set(v);
         // Só a visualização visível fica ligada ao modelo; as outras não
         // recebem mudanças nem mantêm widgets vinculados.
@@ -1331,6 +1378,9 @@ impl Win {
             if let Some(l) = self.location() {
                 i.columns.reset_root();
                 i.columns.show(&l);
+            }
+            if let Some(f) = carry {
+                self.reveal_in_columns(f, 25);
             }
         }
         // A visualização antiga sumiu com o foco; sem isso ele cai numa linha

@@ -335,6 +335,24 @@ impl ColumnBrowser {
         }
     }
 
+    /// Seleciona `file` na última coluna (mostrando suas informações).
+    /// Devolve `false` se a coluna ainda não o listou.
+    pub fn select_file(&self, file: &gio::File) -> bool {
+        let Some(col) = self.inner.cols.borrow().last().cloned() else {
+            return false;
+        };
+        let found = (0..col.sel.n_items()).find(|&i| {
+            col.sel
+                .item(i)
+                .and_downcast_ref::<FileItem>()
+                .is_some_and(|it| it.real_file().equal(file) || it.file().equal(file))
+        });
+        let Some(i) = found else { return false };
+        col.sel.set_selected(i);
+        col.list.scroll_to(i, gtk::ListScrollFlags::FOCUS, None);
+        true
+    }
+
     pub fn focus_last(&self) {
         if let Some(c) = self.inner.cols.borrow().last() {
             c.list.grab_focus();
