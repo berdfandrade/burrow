@@ -85,10 +85,7 @@ pub fn attach_background(view: &impl IsA<gtk::Widget>, sel: &gtk::MultiSelection
     });
     view.add_controller(click);
 
-    let target = gtk::DropTarget::new(
-        gdk::FileList::static_type(),
-        gdk::DragAction::COPY | gdk::DragAction::MOVE,
-    );
+    let target = super::file_drop_target();
     let w = win.clone();
     target.connect_drop(move |t, value, _, _| {
         let (Some(win), Ok(list)) = (w.upgrade(), value.get::<gdk::FileList>()) else {

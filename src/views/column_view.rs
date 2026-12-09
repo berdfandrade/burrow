@@ -209,6 +209,17 @@ impl ColumnBrowser {
                 }
             }
         });
+        // Soltar no vazio de uma coluna = a pasta daquela coluna.
+        let target = super::file_drop_target();
+        let (w, dest) = (inner.win.clone(), location.clone());
+        target.connect_drop(move |t, value, _, _| {
+            let (Some(win), Ok(list)) = (w.upgrade(), value.get::<gdk::FileList>()) else {
+                return false;
+            };
+            win.drop_files(list.files(), &dest, t.current_event_state());
+            true
+        });
+        list.add_controller(target);
         Self::attach_keys(inner, &col);
         dir.load(location);
         col

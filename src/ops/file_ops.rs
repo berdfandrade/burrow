@@ -326,7 +326,8 @@ pub async fn transfer(
         if mode == Transfer::Move && same_dir {
             continue;
         }
-        if mode == Transfer::Move && (dest.equal(src) || dest.has_prefix(src)) {
+        // Nunca para dentro de si mesma (copiar assim recursaria sem fim).
+        if dest.equal(src) || dest.has_prefix(src) {
             continue;
         }
         let dst = unique_child(dest, &name, tr("cópia")).await;
@@ -515,6 +516,16 @@ mod tests {
             .await
             .unwrap();
             assert!(out.is_empty() && src.join("sub/deep").exists());
+            // Copiar também (senão a cópia recursaria para sempre).
+            let out = transfer(
+                &[f(&src.join("sub"))],
+                &f(&src.join("sub/deep")),
+                Transfer::Copy,
+                noop(),
+            )
+            .await
+            .unwrap();
+            assert!(out.is_empty() && !src.join("sub/deep/sub").exists());
 
             // Renomear + desfazer.
             let to = rename(&f(&src.join("a.txt")), "novo.txt").await.unwrap();

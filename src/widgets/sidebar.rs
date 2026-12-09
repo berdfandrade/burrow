@@ -324,11 +324,11 @@ impl Sidebar {
         });
 
         // Soltar arquivos aqui: pastas recebem, Lixeira joga fora.
-        if matches!(entry.place, Place::Location(_)) {
-            let target = gtk::DropTarget::new(
-                gdk::FileList::static_type(),
-                gdk::DragAction::COPY | gdk::DragAction::MOVE,
-            );
+        // Recentes e Rede não são pastas de verdade: não aceitam arquivos.
+        let droppable = matches!(&entry.place, Place::Location(f)
+            if !matches!(f.uri_scheme().as_deref(), Some("recent" | "network")));
+        if droppable {
+            let target = crate::views::file_drop_target();
             let w = Rc::downgrade(inner);
             let e = Rc::downgrade(&entry);
             target.connect_drop(move |t, value, _, _| {
@@ -344,9 +344,9 @@ impl Sidebar {
                 true
             });
             let r = row.clone();
-            target.connect_enter(move |_, _, _| {
+            target.connect_enter(move |t, _, _| {
                 r.add_css_class("drop-hover");
-                gdk::DragAction::MOVE
+                crate::views::drop_action(t)
             });
             let r = row.clone();
             target.connect_leave(move |_| r.remove_css_class("drop-hover"));

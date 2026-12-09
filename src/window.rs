@@ -768,8 +768,11 @@ impl Win {
     }
 
     fn editing(&self) -> bool {
-        gtk::prelude::GtkWindowExt::focus(&self.0.window)
-            .is_some_and(|f| f.is::<gtk::Text>() || f.ancestor(gtk::Entry::static_type()).is_some())
+        gtk::prelude::GtkWindowExt::focus(&self.0.window).is_some_and(|f| {
+            f.is::<gtk::Text>()
+                || f.is::<gtk::TextView>()
+                || f.ancestor(gtk::Entry::static_type()).is_some()
+        })
     }
 
     fn on_key(&self, key: gdk::Key, mods: gdk::ModifierType) -> glib::Propagation {
@@ -854,6 +857,7 @@ impl Win {
             gdk::Key::x if ctrl => self.copy_selection(true),
             gdk::Key::v if ctrl => self.paste(),
             gdk::Key::o if ctrl => self.open_selection(),
+            gdk::Key::space if self.typeahead_active() => self.typeahead(' '),
             gdk::Key::space => self.toggle_preview(),
             gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::F2 if !ctrl && !alt => {
                 self.rename_selection()
@@ -919,6 +923,12 @@ impl Win {
         i.search_rev.set_reveal_child(false);
         i.search_rev.set_visible(false);
         i.search_box.add_css_class("collapsed");
+    }
+
+    /// Digitando um nome agora há pouco (o espaço continua o nome).
+    fn typeahead_active(&self) -> bool {
+        let t = self.0.typeahead.borrow();
+        !t.0.is_empty() && crate::anim::now_ms() - t.1 <= 1000
     }
 
     fn typeahead(&self, c: char) {
@@ -1040,8 +1050,8 @@ impl Win {
     fn go_up(&self) {
         let Some(cur) = self.location() else { return };
         if let Some(parent) = cur.parent() {
+            self.0.pending_select.replace(Some(cur.clone()));
             self.navigate(&parent, true);
-            self.0.pending_select.replace(Some(cur));
         }
     }
 
@@ -1668,10 +1678,6 @@ impl Win {
     }
 
     pub fn drop_files(&self, files: Vec<gio::File>, dest: &gio::File, mods: gdk::ModifierType) {
-        let files: Vec<gio::File> = files.into_iter().filter(|f| !f.equal(dest)).collect();
-        if files.is_empty() {
-            return;
-        }
         let mode = if mods.contains(gdk::ModifierType::CONTROL_MASK) {
             Transfer::Copy
         } else if mods.contains(gdk::ModifierType::SHIFT_MASK) {
@@ -1679,6 +1685,16 @@ impl Win {
         } else {
             Transfer::Auto
         };
+        // Descarta o que não faz nada: soltar uma pasta nela mesma (ou num
+        // descendente) e mover para a pasta onde o arquivo já está.
+        let files: Vec<gio::File> = files
+            .into_iter()
+            .filter(|f| !f.equal(dest) && !dest.has_prefix(f))
+            .filter(|f| mode == Transfer::Copy || !f.parent().is_some_and(|p| p.equal(dest)))
+            .collect();
+        if files.is_empty() {
+            return;
+        }
         self.transfer(files, dest.clone(), mode);
     }
 
@@ -1723,7 +1739,6 @@ impl Win {
                 );
             }
         }
-        let n = files.len();
         let w = self.weak();
         let progress = self.progress_cb();
         let here = self.location();
@@ -1731,6 +1746,7 @@ impl Win {
             let res = file_ops::transfer(&files, &dest, mode, progress).await;
             let Some(win) = w.upgrade() else { return };
             match res {
+                Ok(created) if created.is_empty() => {}
                 Ok(created) => {
                     if here.as_ref().is_some_and(|h| h.equal(&dest)) {
                         for c in &created {
@@ -1740,7 +1756,7 @@ impl Win {
                     let tile = live_tiles()
                         .into_iter()
                         .find(|t| t.item().is_some_and(|it| it.real_file().equal(&dest)));
-                    let k = created.len().max(n.min(1));
+                    let k = created.len();
                     match tile {
                         Some(t) => t.bounce_badge(&format!("+{k}")),
                         None => {
@@ -1783,6 +1799,12 @@ impl Win {
 
     fn paste(&self) {
         let Some(dest) = self.location() else { return };
+        if matches!(
+            dest.uri_scheme().as_deref(),
+            Some("trash" | "recent" | "network")
+        ) {
+            return;
+        }
         let dest = self
             .selection()
             .first()
@@ -1945,6 +1967,9 @@ impl Win {
             match res {
                 Ok(None) => win.flash(tr("Nada para desfazer")),
                 Ok(Some(Undone::Other(msg))) => win.flash(tr(msg)),
+                Ok(Some(Undone::Restored(files))) if files.is_empty() => {
+                    win.flash(tr("Nada para desfazer"))
+                }
                 Ok(Some(Undone::Restored(files))) => {
                     let here = win.location();
                     for f in &files {
@@ -2061,6 +2086,7 @@ impl Win {
                 .unwrap_or(name.chars().count())
         };
         entry.select_region(0, stem as i32);
+        entry.connect_changed(|e| e.remove_css_class("error"));
         let (w, p) = (self.weak(), pop.downgrade());
         entry.connect_activate(move |e| {
             let new = e.text().trim().to_string();
@@ -2141,6 +2167,8 @@ impl Win {
                 .and_then(|it| self.tile_center(&it))
                 .map(|(_, r)| r);
             self.quick().close(to);
+            // O foco pode ter ficado no texto da prévia.
+            self.focus_view();
             return;
         }
         let sel = self.selection();
