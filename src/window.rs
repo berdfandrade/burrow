@@ -147,6 +147,25 @@ fn dots_icon() -> Canvas {
     c
 }
 
+/// Arquivo "ponto": uma folha com um ponto antes, como em `.config`.
+fn hidden_icon() -> Canvas {
+    const PAGE: &str = "M10 4h6l4 4v12H10zM16 4v4h4";
+    let c = Canvas::new(17, 17);
+    c.add_css_class("icon");
+    c.set_can_target(false);
+    c.set_draw(|c, s, w, h| {
+        let col = c.color();
+        let (x0, y0) = (((w - 17.0) / 2.0).round(), ((h - 17.0) / 2.0).round());
+        s.save();
+        s.translate(&graphene::Point::new(x0, y0));
+        icons::stroke(s, PAGE, 17.0, &col, 1.9);
+        s.restore();
+        let k = 17.0 / 24.0;
+        file_tile::dot(s, x0 + 5.0 * k, y0 + 18.0 * k, 1.6, &col);
+    });
+    c
+}
+
 /// Nome amigável de um local (título do header e da barra de caminho).
 pub fn display_title(f: &gio::File) -> String {
     match f.uri_scheme().as_deref() {
@@ -2394,9 +2413,16 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
     ] {
         seg.append(b);
     }
+    // Arquivos ocultos (que começam com "."): ligado = mostrando.
+    let hidden_btn = gtk::ToggleButton::builder()
+        .child(&hidden_icon())
+        .tooltip_text(tr("Mostrar arquivos ocultos (Ctrl+H)"))
+        .action_name("win.toggle-hidden")
+        .build();
+    hidden_btn.add_css_class("tb");
+    hidden_btn.add_css_class("gap-left");
     let new_folder = tb_button(icons::NEW_FOLDER, tr("Nova pasta (Ctrl+Shift+N)"), 17);
     new_folder.set_action_name(Some("win.new-folder"));
-    new_folder.add_css_class("gap-left");
     let more = gtk::MenuButton::builder()
         .child(&dots_icon())
         .tooltip_text(tr("Mais ações"))
@@ -2467,6 +2493,7 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
         fwd_btn.upcast_ref(),
         title.upcast_ref(),
         seg.upcast_ref(),
+        hidden_btn.upcast_ref(),
         new_folder.upcast_ref(),
         more.upcast_ref(),
         search_box.upcast_ref(),

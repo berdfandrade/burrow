@@ -72,6 +72,8 @@ button.tb {
 button.tb:hover { background-color: @b_tb_hover; }
 button.tb:active { background-color: alpha(@b_icon, .14); }
 button.tb:disabled { color: @b_icon_dim; }
+button.tb:checked { background-color: alpha(@b_accent, .14); color: @b_accent; }
+button.tb:checked:hover { background-color: alpha(@b_accent, .2); }
 menubutton.tb > button { min-width: 30px; min-height: 30px; padding: 0; border-radius: 6px; background: none; box-shadow: none; color: @b_icon; }
 menubutton.tb > button:hover, menubutton.tb > button:checked { background-color: @b_tb_hover; }
 .gap-left { margin-left: 6px; }

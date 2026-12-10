@@ -136,6 +136,7 @@ fn en(pt: &str) -> Option<&'static str> {
         "Abrir terminal aqui" => "Open Terminal Here",
         "Nova pasta" => "New Folder",
         "Mostrar arquivos ocultos" => "Show Hidden Files",
+        "Mostrar arquivos ocultos (Ctrl+H)" => "Show Hidden Files (Ctrl+H)",
         "Desfazer" => "Undo",
         "Cor de destaque" => "Accent Color",
         "Azul" => "Blue",
