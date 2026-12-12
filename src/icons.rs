@@ -229,12 +229,27 @@ pub fn page(widget: &impl IsA<gtk::Widget>, w: f32, badge: &Badge) -> gsk::Rende
     })
 }
 
-/// Retângulo colorido pequeno que representa um arquivo nas listas.
+/// Folha pequena (13×16) das listas: a mesma folha da grade em miniatura,
+/// com o canto dobrado e uma faixa na cor do tipo.
 pub fn mini_file(s: &gtk::Snapshot, x: f32, y: f32, color: &str) {
-    let r = graphene::Rect::new(x, y, 13.0, 16.0);
-    s.push_rounded_clip(&gsk::RoundedRect::from_rect(r, 2.0));
-    s.append_color(&theme::rgba(color), &r);
-    s.pop();
+    let pal = theme::palette();
+    let node = cached(format!("mini{color}{}", pal.dark), |s| {
+        let rect = graphene::Rect::new(0.0, 0.0, 13.0, 16.0);
+        let c = |v: f32| graphene::Size::new(v, v);
+        let rr = gsk::RoundedRect::new(rect, c(2.0), c(4.5), c(2.0), c(2.0));
+        s.push_rounded_clip(&rr);
+        s.append_color(&pal.page_bg, &rect);
+        s.pop();
+        s.append_border(&rr, &[1.0; 4], &[pal.page_border; 4]);
+        let band = graphene::Rect::new(2.0, 10.0, 9.0, 4.0);
+        s.push_rounded_clip(&gsk::RoundedRect::from_rect(band, 1.0));
+        s.append_color(&theme::rgba(color), &band);
+        s.pop();
+    });
+    s.save();
+    s.translate(&graphene::Point::new(x.round(), y.round()));
+    s.append_node(&node);
+    s.restore();
 }
 
 pub struct Badge {

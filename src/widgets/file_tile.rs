@@ -401,6 +401,14 @@ impl FileTile {
         });
     }
 
+    /// Deslocamento que o FLIP em curso aplica agora (para emendar outro).
+    pub fn visual_offset(&self) -> (f32, f32) {
+        let imp = self.imp();
+        let f = imp.flight.get() as f32;
+        let (dx, dy, _) = imp.flip_from.get();
+        (dx * f, dy * f)
+    }
+
     /// FLIP: começa deslocado (dx, dy) com escala `sc` e voa até o lugar.
     pub fn fly_from(&self, dx: f32, dy: f32, sc: f32) {
         let imp = self.imp();

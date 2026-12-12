@@ -81,6 +81,8 @@ pub struct Inner {
     empty: EmptyState,
     /// Criada no primeiro uso (economiza ~10 ms na partida).
     quick: std::cell::OnceCell<QuickLook>,
+    /// Um FLIP de reorganização já está agendado para o próximo layout.
+    flip_pending: Cell<bool>,
     fx: FxLayer,
     progress: LiquidProgress,
     path_bar: PathBar,
@@ -351,6 +353,49 @@ impl Win {
                     win.set_view(View::List, false);
                     win.shot_select();
                 }
+                // Filma (quadro a quadro) a lixeira comilona: arquivo.png vira
+                // arquivo-00.png, arquivo-01.png… a cada quadro.
+                "trash" | "trash-list" => {
+                    let v = if step == "trash" {
+                        View::Icons
+                    } else {
+                        View::List
+                    };
+                    win.set_view(v, false);
+                    win.shot_select();
+                    let (w2, path) = (win.weak(), path.clone());
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(500),
+                        move || {
+                            let Some(win) = w2.upgrade() else { return };
+                            win.trash_selection();
+                            let Some(clock) = win.0.window.frame_clock() else {
+                                return;
+                            };
+                            // Depois de pintar: o layout do quadro já está feito.
+                            let n = std::cell::Cell::new(0u32);
+                            let w3 = win.weak();
+                            let id: Rc<RefCell<Option<glib::SignalHandlerId>>> = Rc::default();
+                            let id2 = id.clone();
+                            let h = clock.connect_after_paint(move |clock| {
+                                let k = n.get();
+                                if let Some(win) = w3.upgrade() {
+                                    win.save_png(&path.replace(".png", &format!("-{k:02}.png")));
+                                }
+                                n.set(k + 1);
+                                if k >= 45 {
+                                    if let Some(h) = id2.take() {
+                                        clock.disconnect(h);
+                                    }
+                                } else {
+                                    // Mantém quadros vindo mesmo sem animação.
+                                    clock.request_phase(gdk::FrameClockPhase::PAINT);
+                                }
+                            });
+                            id.replace(Some(h));
+                        },
+                    );
+                }
                 _ => {
                     win.set_view(View::Icons, false);
                     win.shot_select();
@@ -374,18 +419,11 @@ impl Win {
                     clear_hover(win.0.window.upcast_ref());
                 }
             });
-            let delay = 900;
+            let delay = if step.starts_with("trash") { 2000 } else { 900 };
             glib::timeout_add_local_once(std::time::Duration::from_millis(delay), move || {
                 let Some(win) = w.upgrade() else { return };
                 let wnd = &win.0.window;
-                let paintable = gtk::WidgetPaintable::new(Some(wnd));
-                let (pw, ph) = (wnd.width() as f64, wnd.height() as f64);
-                let snap = gtk::Snapshot::new();
-                paintable.snapshot(&snap, pw, ph);
-                if let (Some(node), Some(renderer)) = (snap.to_node(), wnd.renderer()) {
-                    let tex = renderer.render_texture(node, None);
-                    let _ = tex.save_to_png(&path);
-                }
+                win.save_png(&path);
                 // Menu "mais" ou o menu de contexto de um item (filho do tile).
                 let ctx_pop = Some(win.0.root.clone()).into_iter().find_map(|t| {
                     let mut c = t.first_child();
@@ -415,6 +453,19 @@ impl Win {
                 });
             });
         });
+    }
+
+    /// Diagnóstico: renderiza a janela inteira (via GSK) num PNG.
+    fn save_png(&self, path: &str) {
+        let wnd = &self.0.window;
+        let paintable = gtk::WidgetPaintable::new(Some(wnd));
+        let snap = gtk::Snapshot::new();
+        paintable.snapshot(&snap, wnd.width() as f64, wnd.height() as f64);
+        if let (Some(node), Some(renderer)) = (snap.to_node(), wnd.renderer()) {
+            if let Err(e) = renderer.render_texture(node, None).save_to_png(path) {
+                eprintln!("shot {path}: {e}");
+            }
+        }
     }
 
     /// Diagnóstico: seleciona `BURROW_SHOT_INDEX` quando a pasta carregar.
@@ -452,6 +503,12 @@ impl Win {
         i.show_hidden.set(cfg.show_hidden);
         i.columns.set_show_hidden(cfg.show_hidden);
 
+        let w = self.weak();
+        i.dir.set_before_change(move |removed, added| {
+            if let Some(win) = w.upgrade() {
+                win.before_change(removed, added);
+            }
+        });
         let w = self.weak();
         i.dir.set_listener(move |ev| {
             if let Some(win) = w.upgrade() {
@@ -1361,12 +1418,8 @@ impl Win {
             return;
         }
         // FLIP: guarda onde cada ícone visível estava.
-        let old: Vec<(FileItem, graphene::Rect)> = if animate {
-            live_tiles()
-                .into_iter()
-                .filter(|t| t.mode() != Mode::Column)
-                .filter_map(|t| Some((t.item()?, self.icon_rect_of(&t)?)))
-                .collect()
+        let old = if animate {
+            self.flip_capture()
         } else {
             Vec::new()
         };
@@ -1409,25 +1462,56 @@ impl Win {
         }
         self.refresh_empty();
         self.refresh_status();
-        if old.is_empty() || v == View::Columns || !crate::anim::enabled() {
-            return;
+        if v != View::Columns {
+            self.flip_play(old);
         }
-        let Some(clock) = i.window.frame_clock() else {
+    }
+
+    /// FLIP, passo 1: onde cada ícone visível (ícones/lista) está agora,
+    /// contando o deslocamento de uma animação em curso.
+    fn flip_capture(&self) -> Vec<(FileItem, graphene::Rect)> {
+        let mode = match self.0.view.get() {
+            View::Icons => Mode::Grid,
+            View::List => Mode::Row,
+            View::Columns => return Vec::new(),
+        };
+        if !crate::anim::enabled() {
+            return Vec::new();
+        }
+        // Só a visualização atual: a escondida pode manter ícones vinculados.
+        live_tiles()
+            .into_iter()
+            .filter(|t| t.mode() == mode)
+            .filter_map(|t| {
+                let r = self.icon_rect_of(&t)?;
+                let (ox, oy) = t.visual_offset();
+                Some((t.item()?, r.offset_r(ox, oy)))
+            })
+            .collect()
+    }
+
+    /// FLIP, passo 2: depois do próximo layout, cada ícone sai de onde
+    /// estava e desliza até o lugar novo.
+    fn flip_play(&self, old: Vec<(FileItem, graphene::Rect)>) {
+        let i = &self.0;
+        let mode = match i.view.get() {
+            View::Icons => Mode::Grid,
+            View::List => Mode::Row,
+            View::Columns => return,
+        };
+        let Some(clock) = i.window.frame_clock().filter(|_| !old.is_empty()) else {
+            i.flip_pending.set(false);
             return;
         };
         let handler: Rc<RefCell<Option<glib::SignalHandlerId>>> = Rc::default();
         let h2 = handler.clone();
         let w = self.weak();
-        let mode = if v == View::Icons {
-            Mode::Grid
-        } else {
-            Mode::Row
-        };
         let id = clock.connect_layout(move |clock| {
             if let Some(id) = h2.take() {
                 clock.disconnect(id);
             }
             let Some(win) = w.upgrade() else { return };
+            win.0.flip_pending.set(false);
             for t in live_tiles().into_iter().filter(|t| t.mode() == mode) {
                 let Some(item) = t.item() else { continue };
                 let Some((_, from)) = old.iter().find(|(i, _)| i == &item) else {
@@ -1439,10 +1523,32 @@ impl Win {
                 let dx = (from.x() + from.width() / 2.0) - (to.x() + to.width() / 2.0);
                 let dy = (from.y() + from.height() / 2.0) - (to.y() + to.height() / 2.0);
                 let sc = (from.width() / to.width().max(1.0)).clamp(0.3, 3.0);
-                t.fly_from(dx, dy, sc);
+                if dx.abs() > 0.5 || dy.abs() > 0.5 || (sc - 1.0).abs() > 0.01 {
+                    t.fly_from(dx, dy, sc);
+                }
             }
         });
         handler.replace(Some(id));
+    }
+
+    /// Antes de a lista mudar (itens entrando/saindo): os vizinhos
+    /// deslizam para o lugar novo em vez de pular. Só na grade: na lista
+    /// só o nome é um ícone animável, e as outras colunas pulariam.
+    fn before_change(&self, removed: u32, added: u32) {
+        let i = &self.0;
+        if i.flip_pending.get()
+            || i.dir.is_loading()
+            || i.view.get() != View::Icons
+            || removed + added > 64
+        {
+            return;
+        }
+        let old = self.flip_capture();
+        if old.is_empty() {
+            return;
+        }
+        i.flip_pending.set(true);
+        self.flip_play(old);
     }
 
     fn icon_rect_of(&self, t: &FileTile) -> Option<graphene::Rect> {
@@ -1455,12 +1561,20 @@ impl Win {
         let i = &self.0;
         let on = !i.show_hidden.get();
         i.show_hidden.set(on);
+        let old = if i.view.get() == View::Icons {
+            self.flip_capture()
+        } else {
+            Vec::new()
+        };
         i.filter.changed(if on {
             gtk::FilterChange::LessStrict
         } else {
             gtk::FilterChange::MoreStrict
         });
         i.columns.set_show_hidden(on);
+        if !i.flip_pending.replace(true) {
+            self.flip_play(old);
+        }
         config::update(|c| c.show_hidden = on);
         self.flash(tr(if on {
             "Mostrando arquivos ocultos"
@@ -1959,6 +2073,8 @@ impl Win {
                 );
             }
         }
+        // Some da lista já: o ícone voando assume o lugar dele.
+        let removed: Vec<FileItem> = files.iter().filter_map(|f| i.dir.remove_now(f)).collect();
         let w = self.weak();
         glib::spawn_future_local(async move {
             let res = file_ops::trash(&files).await;
@@ -1974,11 +2090,39 @@ impl Win {
                         "Não foi possível mover para a lixeira: {}",
                         &[&e.message()],
                     ));
-                    for it in &items {
-                        if let Some(t) = tile_for(it) {
-                            t.shake();
-                        }
-                    }
+                    win.restore_items(removed, true).await;
+                }
+            }
+        });
+    }
+
+    /// Devolve à lista os itens tirados antes de uma operação que falhou
+    /// (só os que ainda existem) e, se `shake`, eles tremem.
+    async fn restore_items(&self, items: Vec<FileItem>, shake: bool) {
+        let mut back = Vec::new();
+        for it in items {
+            let alive = it
+                .file()
+                .query_info_future(
+                    "standard::type",
+                    gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                    glib::Priority::DEFAULT,
+                )
+                .await
+                .is_ok();
+            if alive {
+                self.0.dir.restore(&it);
+                back.push(it);
+            }
+        }
+        if !shake || back.is_empty() {
+            return;
+        }
+        // Depois do layout, para os ícones já existirem.
+        glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+            for it in &back {
+                if let Some(t) = tile_for(it) {
+                    t.shake();
                 }
             }
         });
@@ -2021,8 +2165,13 @@ impl Win {
                 }
             }
             let files: Vec<gio::File> = items.iter().map(|i| i.file().clone()).collect();
+            let removed: Vec<FileItem> = files
+                .iter()
+                .filter_map(|f| win.0.dir.remove_now(f))
+                .collect();
             if let Err(e) = file_ops::delete(&files).await {
                 win.flash(&trf("Erro ao apagar: {}", &[&e.message()]));
+                win.restore_items(removed, true).await;
             }
         });
     }
@@ -2617,6 +2766,7 @@ fn build(app: &gtk::Application, weak: WeakWin, cfg: &config::Config) -> Inner {
         columns,
         empty,
         quick: Default::default(),
+        flip_pending: Cell::new(false),
         fx,
         progress,
         path_bar,

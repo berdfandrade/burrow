@@ -22,6 +22,8 @@ pub enum DirEvent {
 
 type Listener = Box<dyn Fn(&DirEvent)>;
 
+type ChangeHook = Box<dyn Fn(u32, u32)>;
+
 struct Inner {
     store: gio::ListStore,
     location: RefCell<Option<gio::File>>,
@@ -32,6 +34,8 @@ struct Inner {
     listener: RefCell<Option<Listener>>,
     /// Arquivos que vamos criar/renomear e a animação de nascimento deles.
     expect: RefCell<Vec<(gio::File, u8)>>,
+    /// Chamado a cada mudança da lista *antes* das views a verem (FLIP).
+    before_change: RefCell<Option<ChangeHook>>,
 }
 
 #[derive(Clone)]
@@ -48,13 +52,53 @@ impl Default for Directory {
             searching: Cell::new(false),
             listener: RefCell::default(),
             expect: RefCell::default(),
+            before_change: RefCell::default(),
         }))
     }
 }
 
 impl Directory {
     pub fn new() -> Self {
-        Self::default()
+        let d = Self::default();
+        // Conectado antes de qualquer modelo derivado: roda enquanto os
+        // widgets ainda mostram o arranjo antigo.
+        let w = Rc::downgrade(&d.0);
+        d.0.store
+            .connect_items_changed(move |_, _, removed, added| {
+                if let Some(i) = w.upgrade() {
+                    if let Some(f) = i.before_change.borrow().as_ref() {
+                        f(removed, added);
+                    }
+                }
+            });
+        d
+    }
+
+    /// `f(removidos, adicionados)` antes das views verem a mudança.
+    pub fn set_before_change(&self, f: impl Fn(u32, u32) + 'static) {
+        self.0.before_change.replace(Some(Box::new(f)));
+    }
+
+    /// Tira o item da lista já (a operação de arquivo vem em seguida);
+    /// devolve-o para `restore` caso ela falhe.
+    pub fn remove_now(&self, file: &gio::File) -> Option<FileItem> {
+        let i = find_index(&self.0, file)?;
+        let item = self.0.store.item(i).and_downcast();
+        self.0.store.remove(i);
+        item
+    }
+
+    /// Devolve um item tirado com `remove_now` (se ainda for desta pasta).
+    pub fn restore(&self, item: &FileItem) {
+        let here = self.0.location.borrow().clone();
+        let mine = item
+            .file()
+            .parent()
+            .zip(here)
+            .is_some_and(|(p, h)| p.equal(&h));
+        if mine && find_index(&self.0, item.file()).is_none() {
+            self.0.store.append(item);
+        }
     }
 
     pub fn store(&self) -> &gio::ListStore {
@@ -92,9 +136,9 @@ impl Directory {
 
     pub fn load(&self, file: &gio::File) {
         self.cancel();
+        self.0.loading.set(true);
         self.0.store.remove_all();
         self.0.location.replace(Some(file.clone()));
-        self.0.loading.set(true);
         self.0.searching.set(false);
         Self::emit(&self.0, DirEvent::Started);
 
